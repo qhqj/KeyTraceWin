@@ -8,7 +8,7 @@ using KeyTrace.Core;
 namespace KeyTrace.Win;
 
 // WM_INPUT is consumed synchronously. No hooks, message replay, text translation or event queue.
-internal sealed class RawInput : IDisposable
+internal sealed partial class RawInput : IDisposable
 {
     [StructLayout(LayoutKind.Sequential)]
     private struct Registration
@@ -59,6 +59,7 @@ internal sealed class RawInput : IDisposable
     private readonly bool sessionEvents;
     private bool registered, withMouse, locked, disconnected, asleep;
     public event Action? Changed;
+    public event Action? DevicesChanged;
     public event Action<string>? Failed;
     public bool Suspended => locked || disconnected || asleep;
     public bool CheckingLayout { get; set; }
@@ -103,6 +104,7 @@ internal sealed class RawInput : IDisposable
     {
         try { Apply(); }
         catch (Exception e) { options.Enabled = false; Failed?.Invoke(e.Message); }
+        if (!Suspended && registered) DevicesChanged?.Invoke();
         Changed?.Invoke();
     }
     private nint Handle(nint hwnd, int message, nint w, nint l, ref bool handled)
@@ -115,9 +117,13 @@ internal sealed class RawInput : IDisposable
                 if (result != uint.MaxValue && result >= HeaderSize + (packet.Header.Type == 1 ? 16 : 24))
                     Process(packet);
                 break;
-            case 0x00FE when w == 2: // device removal
-                groups.Remove(l);
-                counter.Gate(counter.Running);
+            case 0x00FE: // WM_INPUT_DEVICE_CHANGE
+                if (w == 2)
+                {
+                    groups.Remove(l);
+                    counter.Gate(counter.Running);
+                }
+                DevicesChanged?.Invoke();
                 break;
             case 0x02B1: // WM_WTSSESSION_CHANGE
                 switch (w)
@@ -138,7 +144,7 @@ internal sealed class RawInput : IDisposable
         return 0;
     }
 
-    // A device path is queried only for opt-in model grouping and never stored.
+    // Model grouping retains only the device class and vendor/product pair.
     internal static string Group(string path, bool keyboard)
     {
         var match = Regex.Match(path, @"VID_([A-Fa-f0-9]{4})&PID_([A-Fa-f0-9]{4})", RegexOptions.IgnoreCase);

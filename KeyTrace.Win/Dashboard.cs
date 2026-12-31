@@ -18,17 +18,24 @@ internal sealed partial class MainWindow
         foreach (var (label, icon, read) in metrics)
         {
             var accent = Skin.Get(colors[i++ % 4]);
-            var title = Line(Ui.Icon(icon, 17, accent), Space(8), Txt(label, 13, Skin.Muted, true));
+            var tile = new Border { Width = 39, Height = 39, CornerRadius = new(12),
+                Background = Skin.Mix(Skin.Surface, accent, Skin.Dark ? .18 : .10),
+                Child = Ui.Icon(icon, 21, accent), VerticalAlignment = VerticalAlignment.Center };
+            var title = Txt(label, 13, Skin.Muted, true);
             var number = Value(read, 27);
             var body = Stack(title, Gap(4), new Viewbox
             {
                 StretchDirection = StretchDirection.DownOnly, HorizontalAlignment = HorizontalAlignment.Left,
                 Height = 37, Child = number
             });
-            body.Margin = new(17, 14, 13, 12);
+            tile.Margin = new(16, 0, 12, 0);
+            body.Margin = new(0, 14, 10, 12);
+            var row = new DockPanel();
+            row.Children.Add(tile);
+            row.Children.Add(body);
             result.Children.Add(new Border
             {
-                BorderBrush = Skin.Edge, BorderThickness = new(0, 0, i == metrics.Length ? 0 : 1, 0), Child = body
+                BorderBrush = Skin.Edge, BorderThickness = new(0, 0, i == metrics.Length ? 0 : 1, 0), Child = row
             });
         }
         return Card(result, 0);
@@ -182,10 +189,10 @@ internal sealed partial class MainWindow
                     (T("估算移动距离", "Estimated distance"), P.MouseDpi == 0 ? "—" : Distance()))))),
             Gap(16), Section(T("每小时点击", "Clicks by hour"), Live(() => new Bars(summary.Clicks, 185, accent: Skin.Get("Teal")))),
             Gap(16), Section(T("鼠标校准", "Mouse calibration"), Stack(
-                Hint(T("移动量按相对位移累计。输入鼠标当前 DPI 可估算桌面移动距离，触控板和绝对定位设备的结果可能不同。",
-                    "The total uses relative mouse counts. Enter the current DPI for a physical distance estimate. Touchpads may differ.")),
+                Hint(T("无需校准即可统计点击、滚动和移动量。要换算成米，沿直尺移动 10 厘米即可估算 DPI，也能手动填写。",
+                    "Clicks, scrolling and motion counts work right away. For meters, move 10 cm along a ruler to estimate DPI or enter it manually.")),
                 Gap(12), Between(Txt(P.MouseDpi > 0 ? $"{P.MouseDpi} DPI" : T("未校准", "Not calibrated")),
-                    Btn(T("设置 DPI", "Set DPI"), Calibration)),
+                    Btn(T("测量或填写 DPI", "Measure or enter DPI"), Calibration)),
                 Gap(9), Live(() => M.Distance > 0 ? Hint(T("来自 macOS 的单独移动量  ", "Separate macOS motion  ") + $"{M.Distance:N0} pt") : Gap(0)))));
     }
 

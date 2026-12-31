@@ -13,7 +13,9 @@ internal sealed class Workspace : IDisposable
     public List<Board> Boards { get; } = Board.Presets();
     public List<string> Warnings { get; } = [];
     public string Device { get; set; } = "all";
-    public Board Board => Boards.FirstOrDefault(b => b.Id == P.Bindings.GetValueOrDefault(Device, P.Board))
+    public string? DetectedLayout { get; set; }
+    public string DefaultLayout => P.AutoLayout && !Demo ? DetectedLayout ?? P.Board : P.Board;
+    public Board Board => Boards.FirstOrDefault(b => b.Id == P.Bindings.GetValueOrDefault(Device, DefaultLayout))
         ?? Boards.Single(b => b.Id == "full");
     private readonly Dictionary<(Interval, string), Summary> cache = [];
     private List<Row>? examples;
@@ -50,7 +52,12 @@ internal sealed class Workspace : IDisposable
     public void Save() => Data.Save(SettingsPath, P);
     public void Assign(Board board)
     {
-        if (Device == "all") P.Board = board.Id;
+        if (Device == "all")
+        {
+            P.Board = board.Id;
+            P.ManualLayout = true;
+            P.AutoLayout = false;
+        }
         else P.Bindings[Device] = board.Id;
         Save();
     }

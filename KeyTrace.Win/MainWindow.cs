@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Shell;
 using System.Windows.Threading;
 using KeyTrace.Core;
 using static KeyTrace.Win.Ui;
@@ -62,15 +63,22 @@ internal sealed partial class MainWindow : Window
         Height = Math.Min(906, screen.Height - 38);
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         UseLayoutRounding = true;
+        WindowFrame.Install(this, true);
+        StateChanged += (_, _) => SetMaximizeLabel();
         SourceInitialized += (_, _) =>
         {
+            // A tray-only login creates the HWND before WPF attaches the visual tree.
+            var source = HwndSource.FromHwnd(new WindowInteropHelper(this).Handle)!;
+            source.AddHook(FrameMessage);
             TitleTheme();
             if (testing) return;
-            input = new((HwndSource)PresentationSource.FromVisual(this)!, state.Counter, P);
+            input = new(source, state.Counter, P);
+            input.DevicesChanged += DetectLayout;
             input.Changed += () => Dispatcher.BeginInvoke(() => Guard(() => { state.Flush(); Build(); }));
             input.Failed += message => Dispatcher.BeginInvoke(() => Error(message));
             tray = new(this, state);
             ApplyCapture();
+            DetectLayout();
             Build();
             timer.Tick += Tick;
             timer.Start();
@@ -85,6 +93,7 @@ internal sealed partial class MainWindow : Window
     }
     private void ReleaseView()
     {
+        maximize = null;
         live.Clear();
         Content = null;
         scroll = new();
@@ -194,9 +203,12 @@ internal sealed partial class MainWindow : Window
             ShowDashboard();
             if (!ConfirmConsent()) return;
             P.Consented = true;
+            P.QuickSetupSeen = true;
         }
         P.Enabled = !P.Enabled;
+        setupResult = null;
         ApplyCapture();
+        if (P.Enabled) DetectLayout();
         Guard(() => { state.Save(); state.Flush(); });
         if (IsVisible) Build(true);
         tray?.Refresh();
@@ -227,6 +239,7 @@ internal sealed partial class MainWindow : Window
         MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
     private void Save(bool rebuild = true, bool inputChanged = false)
     {
+        setupResult = null;
         if (inputChanged) ApplyCapture();
         Guard(state.Save);
         if (rebuild) Build(true);
@@ -264,21 +277,22 @@ internal sealed partial class MainWindow : Window
         Title = T("键迹 · KeyTrace", "KeyTrace");
         if (page != 7) summary = state.Stats(Span, Session);
         string[] icons = ["grid", "keyboard", "mouse", "shortcut", "trend", "devices", "year", "settings"];
-        var logo = new Image { Source = Icon, Width = 46, Height = 46, Margin = new(1, 0, 9, 0) };
-        var brand = Line(logo, Stack(Txt("KeyTrace", 20, bold: true), Txt("键迹", 12, Skin.Muted)));
-        brand.Margin = new(6, 20, 0, 23);
-        var nav = Stack(brand);
+        var logo = new Image { Source = Icon, Width = 43, Height = 43, Margin = new(3, 0, 8, 0) };
+        var brand = Line(logo, Txt("KeyTrace", 20, bold: true));
+        brand.Height = 74;
+        var nav = Stack(Gap(3));
         for (int i = 0; i < icons.Length; i++)
         {
             int target = i;
+            if (i == 4) nav.Children.Add(Rule(9));
             bool active = page == i;
             var b = Btn(Titles[i], () => Navigate(target));
             b.HorizontalContentAlignment = HorizontalAlignment.Left;
             b.Padding = new(14, 0, 10, 0);
-            b.Height = 44;
+            b.Height = 43;
             b.Margin = new(0, 0, 0, 4);
             b.Background = active ? Skin.Tint : Brushes.Transparent;
-            b.Content = Line(Ui.Icon(icons[i], 19, active ? Skin.Accent : Skin.Muted), Space(14),
+            b.Content = Line(Ui.Icon(icons[i], 19, active ? Skin.Accent : Skin.Muted), Space(13),
                 Txt(Titles[i], P.English ? 14 : 15, active ? Skin.Accent : Skin.Ink, active));
             nav.Children.Add(b);
         }
@@ -290,8 +304,11 @@ internal sealed partial class MainWindow : Window
         var status = Line(Space(11), dot, Space(9), Txt(Status, 13, Skin.Muted, true));
         var control = IconButton(state.Demo ? "close" : P.Enabled ? "pause" : "play",
             state.Demo ? T("退出示例", "Exit demo") : P.Enabled ? T("暂停", "Pause") : T("开始统计", "Start"), Toggle);
-        var footer = Stack(Rule(12), Between(status, control), Gap(17));
+        var footer = Stack(new Border { Background = Skin.Get("Canvas"), CornerRadius = new(12),
+            Padding = new(2, 7, 7, 7), Child = Between(status, control) }, Gap(14));
         var side = new DockPanel();
+        DockPanel.SetDock(brand, Dock.Top);
+        side.Children.Add(brand);
         DockPanel.SetDock(footer, Dock.Bottom);
         side.Children.Add(footer);
         side.Children.Add(new ScrollViewer { Content = nav, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
@@ -330,14 +347,15 @@ internal sealed partial class MainWindow : Window
                 tools.Children.Add(Choice(Periods, (int)period, 148, SetPeriod));
             }
         }
-        var heading = Between(Txt(Titles[page], 27, bold: true), tools);
-        var body = Stack(heading, Gap(20));
-        if (page == 0 && !P.Consented && !state.Demo)
+        WindowChrome.SetIsHitTestVisibleInChrome(tools, true);
+        var separator = new Border { Height = 19, Width = 1, Background = Skin.Edge, Margin = new(16, 0, 12, 0) };
+        var heading = Between(Txt(Titles[page], 24, bold: true), Line(tools, separator, CaptionControls()));
+        heading.Height = 74;
+        heading.Margin = new(26, 0, 0, 0);
+        var body = Stack();
+        if (page == 0 && !state.Demo && (!P.Consented || !P.QuickSetupSeen))
         {
-            var banner = Between(Stack(Txt(T("统计尚未启用", "Counting is off"), 14, Skin.Accent, true), Gap(3),
-                Hint(T("只在本机保存每小时的汇总数据。可先用示例数据浏览。", "Hourly totals stay on this PC. You can explore a demo first."))),
-                Line(Btn(T("查看示例", "Try demo"), () => Demo(true)), Space(), Btn(T("启用统计", "Enable"), Toggle, true)));
-            body.Children.Add(new Border { Child = banner, Padding = new(17, 12, 17, 12), Background = Skin.Tint, CornerRadius = new(12) });
+            body.Children.Add(P.Consented ? UpgradeCard() : QuickStartCard());
             body.Children.Add(Gap(17));
         }
         body.Children.Add(page switch
@@ -345,7 +363,7 @@ internal sealed partial class MainWindow : Window
             0 => Overview(), 1 => KeyboardPage(), 2 => MousePage(), 3 => ShortcutPage(),
             4 => Trends(), 5 => DevicesPage(), 6 => ReportPage(), _ => Settings()
         });
-        body.Margin = new(26, 21, 26, 24);
+        body.Margin = new(26, 3, 26, 24);
         body.MaxWidth = 1490;
         scroll = new ScrollViewer
         {
@@ -355,7 +373,10 @@ internal sealed partial class MainWindow : Window
         var root = new DockPanel();
         DockPanel.SetDock(sidebar, Dock.Left);
         root.Children.Add(sidebar);
+        DockPanel.SetDock(heading, Dock.Top);
+        root.Children.Add(heading);
         root.Children.Add(scroll);
+        root.Background = Skin.Get("Canvas");
         Content = root;
         if (offset > 0) scroll.ScrollToVerticalOffset(offset);
         tray?.Refresh();

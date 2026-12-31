@@ -8,7 +8,7 @@ using System.Windows.Media.Imaging;
 using KeyTrace.Core;
 using KeyTrace.Win;
 
-internal static class Program
+internal static partial class Program
 {
     private static int checks;
     private static void Check(bool condition, string name)
@@ -33,8 +33,10 @@ internal static class Program
             TestCounter();
             TestDates();
             TestStorage(folder);
-            if (!args.Contains("--core")) Visual(folder, args.FirstOrDefault(s => !s.StartsWith("--")));
-            Console.WriteLine($"PASS {checks} checks. Only synthetic, in-process data.");
+            TestDesktopLogic();
+            if (args.Contains("--detect")) Console.WriteLine("Layout hint: " + (RawInput.DetectKeyboard() ?? "unidentified"));
+            if (!args.Contains("--core")) Visual(folder, args.FirstOrDefault(s => !s.StartsWith("--")), args.Contains("--native"));
+            Console.WriteLine($"PASS {checks} checks. No system input collected.");
             return 0;
         }
         catch (Exception ex)
@@ -209,10 +211,12 @@ internal static class Program
         Check(state.Counter.Session.Count == 0, "delete removes session");
     }
 
-    private static void Visual(string folder, string? output)
+    private static void Visual(string folder, string? output, bool native)
     {
-        var app = new App();
-        app.InitializeComponent();
+        // Pumping real HWND messages must never start the production single-instance/profile logic.
+        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        app.Resources = new ResourceDictionary { Source = new Uri("/KeyTrace;component/Styles.xaml", UriKind.Relative) };
+        TestSetup(folder);
         if (output != null) Directory.CreateDirectory(output);
         using var state = new Workspace(Path.Combine(folder, "visual"));
         state.P.Theme = 1;
@@ -227,6 +231,16 @@ internal static class Program
             Check(bitmap.PixelWidth == width && bitmap.PixelHeight == height, name);
             if (output != null) Data.Write(Path.Combine(output, name + ".png"), s => Export.Png(bitmap, s));
         }
+        state.P.Consented = true;
+        w.Navigate(0);
+        Shot("upgrade");
+        state.P.AutoLayout = true;
+        state.DetectedLayout = "tkl";
+        w.Navigate(5);
+        Shot("match-tkl");
+        state.P.AutoLayout = state.P.Consented = false;
+        state.DetectedLayout = null;
+        w.Navigate(0);
         Shot("welcome");
         var demo = Tree((FrameworkElement)w.Content).OfType<Button>().Single(b => b.Content as string == "查看示例");
         demo.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -267,6 +281,7 @@ internal static class Program
             Data.Write(Path.Combine(output, "heat.png"), s => Export.Png(heat, s));
         }
         w.Close();
+        if (native) NativeWindows(folder, output);
         app.Shutdown();
     }
     private static void BackgroundIfPanel(this FrameworkElement root)

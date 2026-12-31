@@ -6,28 +6,36 @@ KeyTrace is an offline Windows tray app for exploring keyboard and mouse usage. 
 
 ![KeyTrace in English, dark theme, AKKO Air 01 layout and generated totals](docs/images/overview-en.png)
 
-## Try it
+## Quick start
 
-1. Get `KeyTrace-1.0.0-win-x64.zip` and `SHA256SUMS` from [Releases](https://github.com/qhqj/KeyTraceWin/releases). Extract the ZIP to a local folder and open **KeyTrace.exe**. The x64 build includes .NET. No installer or administrator access is required. This build is unsigned. Keep Windows security protections enabled.
-2. Counting is **off** on first launch. Select **查看示例** to explore synthetic statistics. Choose **设置 → 语言 → English** to change the language. Demo statistics never enter your database.
-3. To start personal statistics, leave the demo, choose **Enable**, read the privacy explanation and confirm. After consent, closing the window leaves the tray available. Left-click the tray icon for today's summary. Right-click to pause, resume, open settings or quit.
-4. **Pause before typing sensitive information.** Windows password fields can contribute to counts. The database and exports are unencrypted.
+1. [Download the Windows x64 ZIP](https://github.com/qhqj/KeyTraceWin/releases/download/v1.1.0/KeyTrace-1.1.0-win-x64.zip), extract it to a permanent folder and open **KeyTrace.exe**. The package includes .NET. No installer or administrator access is required. This build is unsigned. Keep Windows security protections enabled.
+2. Counting is **off** on first launch. Choose **设置 → 语言 → English** to change the language. Read the overview notice and choose **Agree and start** to enable keyboard and mouse counts, match the keyboard and launch in the tray at sign-in. You can turn off the preselected sign-in option first. **Try demo** uses synthetic data isolated from personal history.
+3. **Upgrading from v1.0?** Right-click the old tray icon and quit first. Open the new executable. If you already agreed to counting, choose **Quick start** in Overview or **Settings → Quick setup**. Existing history, custom layouts, DPI, device groups and shortcut choices carry over. Use the new executable going forward. Older builds cannot read the new preferences.
+4. Closing an authorized window leaves the tray available. Left-click for today's summary, positioned using the taskbar edge and the clicked display's scale. Right-click to pause, resume or quit. A paused session stays paused at sign-in. Use **Settings → General → Open at sign-in** to disable the shortcut or recreate it after moving the app.
 
-To check the download in PowerShell, compare the returned SHA-256 with the entry in `SHA256SUMS`.
+**Pause before typing sensitive information.** Windows password fields can contribute to counts. The database and exports are unencrypted.
+
+[First launch](docs/images/quick-start.png) · [Upgrade](docs/images/upgrade.png) · [Tray panel](docs/images/tray.png)
+
+To check the download in PowerShell, compare the returned SHA-256 with the entry in `SHA256SUMS` on the [release page](https://github.com/qhqj/KeyTraceWin/releases/tag/v1.1.0).
 
 ```powershell
-Get-FileHash .\KeyTrace-1.0.0-win-x64.zip -Algorithm SHA256
+Get-FileHash .\KeyTrace-1.1.0-win-x64.zip -Algorithm SHA256
 ```
 
 ## Match your own keyboard
 
-In **Devices**, select the closest of 12 layouts. The default is ANSI 104. Available presets include AKKO Air 01, TKL, 60%, 65%, 75%, 96%, ANSI 108, Apple Magic Keyboard, MacBook, ISO and JIS.
+Check **Devices → Match keyboard layout automatically**. KeyTrace uses the reported keyboard product name and key count at startup and on device changes while counting. Ambiguous or missing information falls back to your selected layout. Selecting a default layout manually switches off matching. You can turn it on again and choose **Rescan**. Twelve presets include ANSI 104, AKKO Air 01, TKL, 60%, 65%, 75%, 96%, ANSI 108, Apple Magic Keyboard, MacBook, ISO and JIS.
 
 * Open **Check physical keys**. Press a key to see the position recognized by Windows. To correct it, click the intended cap, then press the physical key. Existing assignments swap. Save a new copy when finished. This focused check suspends ordinary counting.
 * Click a cap in **Devices** to change its name, code, size, position and estimated finger. JSON import and export support custom layouts. These settings only change the visualization.
 * Enable optional model grouping to bind layouts to identifiable devices. Vendor and product IDs may be shared across devices. A receiver cannot reliably identify the board's physical geometry. Firmware-only keys may send no signal.
 
 ![Keyboard layouts and the physical key check entry point](docs/images/devices.png)
+
+## Optional mouse calibration
+
+Buttons, scrolling and relative movement work immediately. To show an estimated distance in meters, go to **Mouse → Measure or enter DPI**. Enter the DPI if you know it. Otherwise, place the mouse at a ruler mark, choose **Start measurement**, move straight for **10 cm** and stop. Keep the window focused and use one mouse. The estimate appears after about 1.2 seconds of stillness. Choose **Save** to apply it. All mice share this setting. Recalibrate after changing DPI or enter zero to disable conversion.
 
 ## Explore
 

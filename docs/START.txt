@@ -1,19 +1,26 @@
-KeyTrace · 键迹  |  Windows x64  |  1.0.0
+KeyTrace · 键迹  |  Windows x64  |  1.1.0
 
-解压到本地文件夹，打开 KeyTrace.exe。无需管理员权限。
+完整解压到固定文件夹，打开 KeyTrace.exe。无需管理员权限。
+升级前先右键右下角的旧版托盘图标退出。升级后请使用新版程序。
 第一次打开默认不统计。点击“查看示例”可直接浏览。
-要开始记录汇总，请阅读“启用统计”的说明并选择“同意并启用”。
+阅读概览页说明，点“同意并一键启用”。登录自启已预选，可在点击前关掉。
+已授权的用户在概览或设置中点“一键开启”，即可配置键鼠统计和登录自启。
+登录时，正在统计的键迹直接收进托盘。已暂停的统计仍会保持暂停。
 敏感操作前请从系统托盘暂停，Windows 的密码框也可能计入频次。
 已授权时，关闭窗口会收起至托盘。右键托盘图标可退出程序。
 
-设备管理 → 选择接近实物的布局 → 按实物核对 → 另存并使用。
-按键映射只影响显示，不会修改系统键位。
+设备管理 → 自动匹配键盘布局。若不准确，可选择相近布局并按实物核对。
+鼠标点击、滚动和移动量无需校准。若想换算成米，可在鼠标页填写 DPI，
+也可以开始测量，直线移动鼠标 10 厘米，停住后确认读数并保存。
 数据目录为 %LOCALAPPDATA%\KeyTrace。删除程序前可在设置中备份统计，
 关闭登录启动，并在设备管理中另存自定义布局。
 
-Extract the ZIP and open KeyTrace.exe. Counting starts off.
+Quit any previous version from the tray. Extract the ZIP and open KeyTrace.exe.
 Use 查看示例 to try the demo, or 设置 → 语言 → English to switch languages.
-Read the consent screen before enabling. Pause before sensitive input.
+Read the notice and select Agree and start. Sign-in launch is preselected.
+Returning users can use Quick start in Overview or Settings.
+Devices shows the layout match. A 10 cm mouse measurement is optional.
+Pause before sensitive input. Password fields may contribute to counts.
 Right-click the tray icon to pause or quit. See PRIVACY.md for local storage and deletion.
 
 Source  https://github.com/qhqj/KeyTraceWin

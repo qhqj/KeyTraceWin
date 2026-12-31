@@ -22,6 +22,9 @@ try {
         $output | Select-Object FullName,Length
         throw 'Unexpected single file publish output'
     }
+    $check = Start-Process -FilePath $output[0].FullName -ArgumentList '--check' -WindowStyle Hidden -Wait -PassThru
+    if ($check.ExitCode -ne 0) { throw "Published app check failed ($($check.ExitCode))" }
+    Write-Output 'Bundled resources, keyboard presets and SQLite OK'
     $assets = Get-Content -Raw -LiteralPath KeyTrace.Win\obj\project.assets.json | ConvertFrom-Json -AsHashtable
     function Find-RuntimeNotice([string]$package, [string]$name) {
         $entry = $assets.libraries.Keys | Where-Object { $_ -like "$package/*" } | Select-Object -First 1

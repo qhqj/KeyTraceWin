@@ -14,10 +14,15 @@ internal sealed partial class MainWindow
         foreach (var id in state.Devices())
         {
             if (controls.Children.Count > 0) controls.Children.Add(Rule());
-            var current = id == "all" ? P.Board : P.Bindings.GetValueOrDefault(id, P.Board);
+            var current = id == "all" ? state.DefaultLayout : P.Bindings.GetValueOrDefault(id, state.DefaultLayout);
             var pick = Choice(state.Boards.Select(b => b.Name), Math.Max(0, state.Boards.FindIndex(b => b.Id == current)), 214, i =>
             {
-                if (id == "all") P.Board = state.Boards[i].Id;
+                if (id == "all")
+                {
+                    P.ManualLayout = true;
+                    P.AutoLayout = false;
+                    P.Board = state.Boards[i].Id;
+                }
                 else P.Bindings[id] = state.Boards[i].Id;
                 Save();
             });
@@ -33,7 +38,11 @@ internal sealed partial class MainWindow
             Save(inputChanged: true);
         });
         enable.IsEnabled = !state.Demo;
-        return Stack(Section(T("按设备型号分组", "Group by device model"), Stack(
+        var auto = T("自动匹配键盘布局", "Match keyboard layout automatically");
+        var recognition = RealOnly(Card(Field(auto, Line(
+            P.AutoLayout ? Btn(T("重新识别", "Rescan"), () => { DetectLayout(); Build(true); }) : Space(0),
+            Space(12), Switch(P.AutoLayout, auto, SetAutoLayout)), LayoutStatus)));
+        return Stack(recognition, Gap(16), Section(T("按设备型号分组", "Group by device model"), Stack(
             Hint(T("根据输入设备的厂商和产品编号区分键盘、鼠标。同型号会合并，无法识别的设备只计入全部设备。不会保存设备路径或序列号。",
                 "Uses vendor and product IDs. Identical models share a group. Unidentified input appears only in All devices. Paths and serial numbers are not saved.")),
             Gap(16), controls), Line(P.GroupDevices ? Btn(T("刷新", "Refresh"), () =>

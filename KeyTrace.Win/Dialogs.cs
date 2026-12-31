@@ -25,21 +25,31 @@ internal sealed partial class MainWindow
         var dialog = new OpenFileDialog { Filter = "JSON (*.json)|*.json", CheckFileExists = true };
         return dialog.ShowDialog(this) == true ? dialog.FileName : null;
     }
-    private Window Dialog(string title, double width) => new()
+    private Window Dialog(string title, double width)
     {
-        Title = title, Owner = this, ShowInTaskbar = false, Icon = Icon,
-        Width = Math.Min(width, SystemParameters.WorkArea.Width - 24),
-        MaxHeight = SystemParameters.WorkArea.Height - 40, SizeToContent = SizeToContent.Height,
-        WindowStartupLocation = WindowStartupLocation.CenterOwner, ResizeMode = ResizeMode.NoResize,
-        Style = (Style)Application.Current.FindResource(typeof(Window)), Background = Skin.Surface
-    };
-    private static void Fill(Window dialog, UIElement body)
+        var dialog = new Window
+        {
+            Title = title, Owner = this, ShowInTaskbar = false, Icon = Icon,
+            Width = Math.Min(width, SystemParameters.WorkArea.Width - 24),
+            MaxHeight = SystemParameters.WorkArea.Height - 40, SizeToContent = SizeToContent.Height,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner, ResizeMode = ResizeMode.NoResize,
+            Style = (Style)Application.Current.FindResource(typeof(Window)), Background = Skin.Surface
+        };
+        WindowFrame.Install(dialog, false);
+        return dialog;
+    }
+    private void Fill(Window dialog, UIElement body)
     {
-        dialog.Content = new ScrollViewer
+        var root = new DockPanel();
+        var bar = WindowFrame.DialogBar(dialog, T("关闭", "Close"));
+        DockPanel.SetDock(bar, Dock.Top);
+        root.Children.Add(bar);
+        root.Children.Add(new ScrollViewer
         {
             Content = new Border { Child = body, Padding = new(24) },
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto
-        };
+        });
+        dialog.Content = root;
     }
     private UIElement Actions(Window dialog, string label, Func<bool>? ok = null)
     {
@@ -84,20 +94,6 @@ internal sealed partial class MainWindow
             Actions(dialog, T("确定", "Apply"), () => start.SelectedDate != null && end.SelectedDate != null)));
         if (dialog.ShowDialog() != true) return null;
         return Interval.Ordered(DateOnly.FromDateTime(start.SelectedDate!.Value), DateOnly.FromDateTime(end.SelectedDate!.Value));
-    }
-    private void Calibration()
-    {
-        var dialog = Dialog(T("鼠标校准", "Mouse calibration"), 406);
-        var field = new TextBox { Text = P.MouseDpi.ToString() };
-        Fill(dialog, Stack(Hint(T("填写鼠标 DPI，填 0 关闭换算。", "Set the mouse DPI, or 0 to turn off conversion.")), Gap(), field, Gap(18),
-            Actions(dialog, T("保存", "Save"), () =>
-            {
-                if (!int.TryParse(field.Text, out var dpi) || dpi is < 0 or > 100000)
-                    throw new InvalidDataException("DPI  0 – 100000");
-                P.MouseDpi = dpi;
-                return true;
-            })));
-        if (dialog.ShowDialog() == true) Save();
     }
     private void AddShortcut()
     {

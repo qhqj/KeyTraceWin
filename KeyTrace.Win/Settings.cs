@@ -48,8 +48,8 @@ internal sealed partial class MainWindow
             Field(T("热力图配色", "Heatmap color"), Line(swatch, Space(12), palette)),
             Field(T("热力图刻度", "Heat scale"), Segment(P.English ? ["Linear", "Logarithmic"] : ["线性", "对数"],
                 P.Logarithmic ? 1 : 0, i => { P.Logarithmic = i == 1; Save(); })),
-            RealOnly(Field(T("登录时打开键迹", "Open at sign-in"), Switch(!testing && File.Exists(StartupFile), T("登录启动", "Open at sign-in"), Login),
-                T("在当前用户的启动文件夹中创建可见快捷方式。", "Adds a shortcut in your Windows Startup folder.")))));
+            RealOnly(Field(T("登录时打开键迹", "Open at sign-in"), Switch(!testing && StartupShortcut.Exists, T("登录启动", "Open at sign-in"), Login),
+                T("仅当前用户。已启用统计时自动收进托盘，暂停状态不会自动恢复。", "Current user only. Active sessions start in the tray. Paused sessions remain paused.")))));
         var collection = Section(T("统计与隐私", "Counting and privacy"), Fields(
             Field(Status, Btn(state.Demo ? T("退出示例", "Exit demo") : P.Enabled ? T("暂停统计", "Pause") : T("启用统计", "Enable"), Toggle, true),
                 T("关闭窗口后可在系统托盘暂停或退出。输入敏感信息前请暂停。", "Use the system tray to pause or quit. Pause before sensitive input.")),
@@ -81,12 +81,15 @@ internal sealed partial class MainWindow
             Field(T("本机目录", "Local folder"), Btn(T("打开文件夹", "Open folder"), () => Guard(() =>
                 Process.Start(new ProcessStartInfo(state.Folder) { UseShellExecute = true }))), state.Folder)));
         backup.IsEnabled = !state.Demo;
-        var about = Fields(Field("KeyTrace   ·   Windows    1.0.0", Line(
+        var version = typeof(App).Assembly.GetName().Version?.ToString(3);
+        var about = Fields(Field($"KeyTrace   ·   Windows    {version}", Line(
                 P.Consented && !state.Demo ? Btn(T("撤回同意", "Withdraw consent"), Withdraw) : Space(0), Space(),
                 Btn(T("退出程序", "Quit"), Quit)),
                 T("MIT 开源  ·  运行时离线  ·  数据仅存本机", "MIT license  ·  Offline  ·  Local storage")));
-        var content = Stack(general, Gap(16), collection, Gap(16), backup, Gap(16), Card(about));
-        if (!state.Counter.Running && !state.Demo)
+        var content = Stack();
+        if (!state.Demo) { content.Children.Add(QuickSettings()); content.Children.Add(Gap(16)); }
+        content.Children.Add(Stack(general, Gap(16), collection, Gap(16), backup, Gap(16), Card(about)));
+        if (P.Consented && !state.Counter.Running && !state.Demo)
         {
             content.Children.Add(Gap());
             content.Children.Add(Btn(T("浏览示例数据", "Explore demo data"), () => Demo(true)));
@@ -107,23 +110,11 @@ internal sealed partial class MainWindow
         P.Palette = 3;
         Save();
     }
-    private static string StartupFile => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup), "KeyTrace for Windows.lnk");
     private void Login(bool enabled)
     {
         if (testing) return;
-        Guard(() =>
-        {
-            if (enabled)
-            {
-                var shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell", true)!)!;
-                dynamic shortcut = ((dynamic)shell).CreateShortcut(StartupFile);
-                shortcut.TargetPath = Environment.ProcessPath!;
-                shortcut.Description = "KeyTrace for Windows";
-                shortcut.WorkingDirectory = AppContext.BaseDirectory;
-                shortcut.Save();
-            }
-            else File.Delete(StartupFile);
-        });
+        setupResult = null;
+        Guard(() => StartupShortcut.Enable(enabled));
         Build(true);
     }
     private void Withdraw()

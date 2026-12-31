@@ -174,6 +174,9 @@ public sealed class Preferences
     public int SaveSeconds { get; set; } = 60;
     public int KeepDays { get; set; }
     public string Board { get; set; } = "full";
+    public bool AutoLayout { get; set; }
+    public bool ManualLayout { get; set; }
+    public bool QuickSetupSeen { get; set; }
     public Dictionary<string, string> Bindings { get; set; } = [];
     public int Theme { get; set; }
     public int Palette { get; set; }

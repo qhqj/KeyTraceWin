@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Threading;
+using KeyTrace.Core;
 
 namespace KeyTrace.Win;
 
@@ -13,6 +14,20 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        // Exercise bundled WPF resources and native SQLite without touching an existing session.
+        if (e.Args is ["--check"])
+        {
+            try
+            {
+                using var database = new Store(":memory:");
+                Skin.Set(new Preferences { Theme = 1 });
+                var ready = FindResource("CaptionControl") is Style && FindResource(typeof(Window)) is Style
+                    && Board.Presets().Any(b => b.Id == "tkl") && !database.Read(Interval.All).Any();
+                Shutdown(ready ? 0 : 1);
+            }
+            catch (Exception) { Shutdown(1); }
+            return;
+        }
         const string id = @"Local\KeyTraceWin.7b3ed82f";
         open = new EventWaitHandle(false, EventResetMode.AutoReset, id + ".open");
         mutex = new Mutex(false, id, out bool first);
@@ -29,7 +44,7 @@ public partial class App : Application
             state.ApplyRetention();
             window = new MainWindow(state);
             MainWindow = window;
-            window.Show();
+            window.Start(e.Args.Contains("--login", StringComparer.OrdinalIgnoreCase));
             listener = ThreadPool.RegisterWaitForSingleObject(open, (_, _) =>
                 Dispatcher.BeginInvoke(() => window.ShowDashboard()), null, Timeout.Infinite, false);
             if (state.Warnings.Count > 0) MessageBox.Show(window, string.Join("\n", state.Warnings), "KeyTrace",
