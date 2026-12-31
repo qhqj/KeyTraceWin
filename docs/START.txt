@@ -1,0 +1,21 @@
+KeyTrace · 键迹  |  Windows x64  |  1.0.0
+
+解压到本地文件夹，打开 KeyTrace.exe。无需管理员权限。
+第一次打开默认不统计。点击“查看示例”可直接浏览。
+要开始记录汇总，请阅读“启用统计”的说明并选择“同意并启用”。
+敏感操作前请从系统托盘暂停，Windows 的密码框也可能计入频次。
+已授权时，关闭窗口会收起至托盘。右键托盘图标可退出程序。
+
+设备管理 → 选择接近实物的布局 → 按实物核对 → 另存并使用。
+按键映射只影响显示，不会修改系统键位。
+数据目录为 %LOCALAPPDATA%\KeyTrace。删除程序前可在设置中备份统计，
+关闭登录启动，并在设备管理中另存自定义布局。
+
+Extract the ZIP and open KeyTrace.exe. Counting starts off.
+Use 查看示例 to try the demo, or 设置 → 语言 → English to switch languages.
+Read the consent screen before enabling. Pause before sensitive input.
+Right-click the tray icon to pause or quit. See PRIVACY.md for local storage and deletion.
+
+Source  https://github.com/qhqj/KeyTraceWin
+macOS   https://github.com/qhqj/KeyTrace
+License MIT, see LICENSE and NOTICE.md
