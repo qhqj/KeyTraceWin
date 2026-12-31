@@ -11,6 +11,7 @@
     <Product>KeyTrace · 键迹</Product>
     <Description>KeyTrace for Windows</Description>
     <SatelliteResourceLanguages>zh-Hans;en</SatelliteResourceLanguages>
+    <DefineConstants Condition="'$(PublishSingleFile)' == 'true'">$(DefineConstants);KEYTRACE_PORTABLE</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <Using Remove="System.Windows.Forms;System.Drawing" />

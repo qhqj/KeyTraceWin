@@ -15,7 +15,7 @@ public partial class App : Application
     {
         base.OnStartup(e);
         // Exercise bundled WPF resources and native SQLite without touching an existing session.
-        if (e.Args is ["--check"])
+        if (e.Args is ["--check"] || e.Args.FirstOrDefault() == "--finish-update")
         {
             try
             {
@@ -23,9 +23,16 @@ public partial class App : Application
                 Skin.Set(new Preferences { Theme = 1 });
                 var ready = FindResource("CaptionControl") is Style && FindResource(typeof(Window)) is Style
                     && Board.Presets().Any(b => b.Id == "tkl") && !database.Read(Interval.All).Any();
+                if (ready && e.Args[0] == "--finish-update")
+                    ready = e.Args is [_, var nonce, var pid] && UpdateInstaller.Finish(nonce, pid);
                 Shutdown(ready ? 0 : 1);
             }
-            catch (Exception) { Shutdown(1); }
+            catch (Exception ex)
+            {
+                if (e.Args[0] == "--finish-update")
+                    MessageBox.Show(ex.Message, "KeyTrace · 更新未完成 / Update failed", MessageBoxButton.OK, MessageBoxImage.Warning);
+                Shutdown(1);
+            }
             return;
         }
         const string id = @"Local\KeyTraceWin.7b3ed82f";
@@ -49,6 +56,8 @@ public partial class App : Application
                 Dispatcher.BeginInvoke(() => window.ShowDashboard()), null, Timeout.Infinite, false);
             if (state.Warnings.Count > 0) MessageBox.Show(window, string.Join("\n", state.Warnings), "KeyTrace",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
+            if (e.Args is ["--updated", var job]) _ = UpdateInstaller.CleanAfterRestart(job);
+            else if (e.Args.Length == 0) window.OfferStartupMigration();
         }
         catch (Exception ex)
         {

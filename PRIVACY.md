@@ -12,13 +12,15 @@
 
 ## 处理范围
 
-* 事件在窗口消息中同步处理。键盘按物理位置转换为数字键码，鼠标仅累计点击、滚动量和相对位移长度。没有系统键盘钩子、字符翻译、键入文本、剪贴板、窗口标题、鼠标坐标日志或移动轨迹。
+* 事件在窗口消息中同步处理。键盘按物理位置转换为数字键码，鼠标累计点击、滚动量、相对位移长度和光标移动像素。没有系统键盘钩子、字符翻译、键入文本、剪贴板、窗口标题、鼠标坐标日志或移动轨迹。
+* 启用鼠标统计后，程序在收到移动事件时读取屏幕光标的物理像素位置。内存只保留上一个采样点供下一次计算距离。暂停、设备或显示器变更时重置，间隔超过 2 秒的两个采样点不会相连。只保存每小时的累计像素数，不截屏，不保存坐标或轨迹。
 * 只保存本地日期、小时、设备组和数字汇总。按住起点、双击间隔、活跃时间计算和最近 60 秒的 KPM 桶只用于内存计数，不存单次时间戳、顺序或原始事件。键码按数值顺序写入。
 * 选择开启快捷键统计后，只对指定的精确组合累计次数。设备分组开启后，临时查询设备接口路径来提取设备类别、厂商与产品编号。路径、序列号、设备句柄均不写入数据库。同型号会合并。设备组可能透露硬件型号。
 * 启用自动布局时，程序会临时查询键盘接口的产品名称和报告的键数，用于匹配内置预设。匹配只需设备信息，无需输入测试文字。产品名称与接口路径不写入本机统计或偏好设置。左键点击托盘时读取当时的指针位置，仅用于放置面板。
 * 「鼠标校准」会暂停日常统计。点「开始测量」后仅在校准窗口获得焦点时处理鼠标相对位移，暂存累计量用于一次 10 厘米测量。失去焦点或超时即取消。只有点击「保存」才会更新 DPI，测量数据不会写入历史。
 * 「按实物核对」临时暂停常规统计，只处理本核对窗口有焦点时的按键。另存后留下的是用户定义的布局。示例数字只在内存中生成，与个人历史隔离。示例模式中调整的显示偏好和另存的布局仍可保存。
-* 应用没有联网功能、账号、广告、遥测或自动更新。项目源码与发布包托管在 GitHub。
+* 日常统计离线运行，没有账号、广告、遥测或后台检查更新。仅在「设置 → 检查更新」时从本项目的 GitHub Releases 查询版本、校验值和下载大小。确认「更新并重启」后下载 ZIP。请求使用 HTTPS，GitHub 及其文件分发服务能看到 IP 地址、通用更新器标识和所请求的公开文件名。请求不包含键鼠统计、设备信息、设置或个人标识。
+* 更新包和 SHA-256 来自同一发布渠道。程序会在当前目录的临时子文件夹中校验并展开已知文件，退出旧版后替换程序和随包说明。更新不替换用户数据目录。成功重启后清理临时文件，失败时可能保留恢复文件。
 
 ## 存储、保留和删除
 
@@ -32,7 +34,11 @@
 
 Counting is off until you explicitly agree. While active, Windows Raw Input delivers physical key and optional mouse events even when other apps have focus. The tray provides pause and quit. Pause closes input registration and clears transient hold, drag and speed state. A session lock, disconnect or suspend notification also stops counting. The previous running state is remembered. Closing an authorized window keeps the tray available. Withdraw consent in Settings to require a new confirmation.
 
-**Pause before sensitive work.** Password fields can contribute counts. Sparse hourly totals can disclose habits. Local files and exports are unencrypted. The app has no network code, accounts or telemetry. It keeps no typed text, input sequence, individual timestamps, clipboard, window titles or pointer positions. Exact selected shortcuts, repeat counting, device grouping and opening at sign-in are optional. Device grouping can identify a model by vendor and product IDs. No device paths or serial numbers are retained. The physical layout check only uses its own focused window while daily statistics are suspended.
+**Pause before sensitive work.** Password fields can contribute counts. Sparse hourly totals can disclose habits. Local files and exports are unencrypted. Counting works offline, with no accounts or telemetry. It keeps no typed text, input sequence, individual timestamps, clipboard, window titles or pointer positions. Exact selected shortcuts, repeat counting, device grouping and opening at sign-in are optional. Device grouping can identify a model by vendor and product IDs. No device paths or serial numbers are retained. The physical layout check only uses its own focused window while daily statistics are suspended.
+
+While mouse counting is active, motion events sample the physical pointer position. Only the most recent point is kept in memory to calculate the next segment. A pause, display or device change resets it. Gaps over two seconds are skipped. Only hourly pixel totals are persisted. There are no screenshots or recorded paths.
+
+**Manual updates** contact this project's GitHub Releases and asset service over HTTPS only after you choose Check for updates. An available release is checked for its checksum and size before you decide to download. GitHub and its file hosting service can see your IP address, a generic updater identifier and requested public filenames. No counts, device details, settings or user IDs are sent. The ZIP and checksum share a release channel. Verified files are staged next to the app. Installation replaces program files, leaves the profile intact and cleans staging on successful restart. Recovery files can remain after a failed attempt.
 
 Automatic layout matching temporarily reads keyboard product descriptions and reported key counts. Product names and interface paths are never saved. A left-click on the tray icon uses the current pointer position once to place the panel. Mouse calibration pauses ordinary counting. Starting a measurement accumulates relative movement only while the calibration window is focused. A timeout or focus loss cancels the trial. Only the DPI value is saved on confirmation.
 

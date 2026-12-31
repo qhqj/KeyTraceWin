@@ -54,6 +54,8 @@ internal sealed partial class RawInput : IDisposable
 
     private readonly HwndSource window;
     private readonly Counter counter;
+    private readonly CursorTravel travel = new();
+    public void ExpireCursor(long now) => travel.Expire(now);
     private readonly Preferences options;
     private readonly Dictionary<nint, string> groups = [];
     private readonly bool sessionEvents;
@@ -92,6 +94,7 @@ internal sealed partial class RawInput : IDisposable
     }
     public void Apply()
     {
+        travel.Reset();
         counter.Gate(false);
         groups.Clear();
         if (registered) Register(false, withMouse);
@@ -117,7 +120,11 @@ internal sealed partial class RawInput : IDisposable
                 if (result != uint.MaxValue && result >= HeaderSize + (packet.Header.Type == 1 ? 16 : 24))
                     Process(packet);
                 break;
+            case 0x007E: // WM_DISPLAYCHANGE
+                travel.Reset();
+                break;
             case 0x00FE: // WM_INPUT_DEVICE_CHANGE
+                travel.Reset();
                 if (w == 2)
                 {
                     groups.Remove(l);
@@ -200,14 +207,17 @@ internal sealed partial class RawInput : IDisposable
                     if ((flags & (2 << (2 * b))) != 0) counter.Button(slot, now, source, b, true);
                 }
             double distance = 0;
-            if ((data.ScanOrMouseFlags & 1) == 0)
+            bool absolute = (data.ScanOrMouseFlags & 1) != 0;
+            if (!absolute)
                 distance = Math.Sqrt((double)data.RelativeX * data.RelativeX + (double)data.RelativeY * data.RelativeY);
+            double? pixels = absolute || distance > 0 ? travel.Sample(source, now) : null;
             counter.Motion(slot, now, source, distance,
-                (flags & 0x400) != 0 ? data.Wheel / 120d : 0, (flags & 0x800) != 0 ? data.Wheel / 120d : 0);
+                (flags & 0x400) != 0 ? data.Wheel / 120d : 0, (flags & 0x800) != 0 ? data.Wheel / 120d : 0, pixels);
         }
     }
     public void Dispose()
     {
+        travel.Reset();
         counter.Gate(false);
         if (registered)
         {

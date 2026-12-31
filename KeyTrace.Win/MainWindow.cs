@@ -144,6 +144,7 @@ internal sealed partial class MainWindow : Window
     }
     private void Tick(object? sender, EventArgs e)
     {
+        input?.ExpireCursor(Environment.TickCount64);
         if (warning || stopped) return;
         try
         {

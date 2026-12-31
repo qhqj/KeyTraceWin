@@ -33,6 +33,23 @@ internal static partial class Program
             TestCounter();
             TestDates();
             TestStorage(folder);
+            TestTravel(folder);
+            TestUpdates(folder);
+            if (args.Contains("--release"))
+            {
+                var newer = ReleaseChannel.CheckAsync(CancellationToken.None).GetAwaiter().GetResult();
+                Console.WriteLine($"Stable GitHub release check OK. Update available: {newer?.Version.ToString() ?? "no"}");
+            }
+            if (args.Contains("--download-test"))
+            {
+                var latest = ReleaseChannel.CheckAsync(CancellationToken.None, new Version(0, 0, 0)).GetAwaiter().GetResult()!;
+                Console.WriteLine($"Testing download of {latest.FileName} ({latest.Size} bytes)");
+                var stage = UpdateInstaller.Create(folder);
+                ReleaseChannel.DownloadAsync(latest, stage.Stage, null, CancellationToken.None).GetAwaiter().GetResult();
+                Check(UpdateInstaller.InstalledVersion(Path.Combine(stage.Stage, "KeyTrace.exe")) == latest.Version, "downloaded version");
+                Console.WriteLine($"Download verified. SHA-256 {latest.Digest}");
+                stage.Clean();
+            }
             TestDesktopLogic();
             if (args.Contains("--detect")) Console.WriteLine("Layout hint: " + (RawInput.DetectKeyboard() ?? "unidentified"));
             if (!args.Contains("--core")) Visual(folder, args.FirstOrDefault(s => !s.StartsWith("--")), args.Contains("--native"));
@@ -238,6 +255,8 @@ internal static partial class Program
         state.DetectedLayout = "tkl";
         w.Navigate(5);
         Shot("match-tkl");
+        w.Navigate(7);
+        Shot("updates", 1240, 670);
         state.P.AutoLayout = state.P.Consented = false;
         state.DetectedLayout = null;
         w.Navigate(0);

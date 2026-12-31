@@ -166,18 +166,20 @@ internal sealed partial class MainWindow
             })));
     }
 
-    private string Distance()
+    private string CursorDistance() => M.ScreenPixels is double pixels ? $"{pixels:N0} px" : "—";
+    private string MouseDistance()
     {
-        if (M.RawDistance == 0 && M.Distance > 0) return $"{M.Distance:N0} pt";
-        return P.MouseDpi <= 0 ? $"{M.RawDistance:N0} ct" : $"{M.RawDistance * .0254 / P.MouseDpi:N2} m";
+        if (P.MouseDpi > 0 && M.RawDistance > 0) return $"{M.RawDistance * .0254 / P.MouseDpi:N2} m";
+        if (M.RawDistance > 0) return $"{M.RawDistance:N0} ct";
+        return M.Distance > 0 ? $"{M.Distance:N0} pt" : "—";
     }
     private UIElement MousePage()
     {
         string[] buttons = P.English ? ["Left", "Right", "Middle", "Back", "Forward"] : ["左键", "右键", "中键", "后退侧键", "前进侧键"];
         return Stack(MetricsStrip(
             (T("鼠标点击", "Mouse clicks"), "mouse", () => Num(M.Clicks)),
+            (T("光标移动距离", "Cursor travel"), "trend", CursorDistance),
             (T("双击估计", "Double clicks"), "pulse", () => Num(M.Doubles)),
-            (T("拖拽估计", "Drags"), "trend", () => Num(M.Drags)),
             (T("鼠标活跃时间", "Active time"), "time", () => Time(M.Mouse))), Gap(16),
             Pair(Section(T("按键分布", "Mouse buttons"), Live(() =>
                 Ranking(buttons.Select((name, i) => (name, M.Buttons.GetValueOrDefault(i))), false, 38, Skin.Get("Teal"))),
@@ -185,15 +187,19 @@ internal sealed partial class MainWindow
                 Section(T("滚动与移动", "Scroll and motion"), Live(() => Facts(
                     (T("向上滚动", "Up"), $"{M.Up:N1}"), (T("向下滚动", "Down"), $"{M.Down:N1}"),
                     (T("水平滚动", "Horizontal"), $"{M.Horizontal:N1}"),
-                    (T("相对移动量", "Relative movement"), $"{M.RawDistance:N0} ct"),
-                    (T("估算移动距离", "Estimated distance"), P.MouseDpi == 0 ? "—" : Distance()))))),
-            Gap(16), Section(T("每小时点击", "Clicks by hour"), Live(() => new Bars(summary.Clicks, 185, accent: Skin.Get("Teal")))),
-            Gap(16), Section(T("鼠标校准", "Mouse calibration"), Stack(
-                Hint(T("无需校准即可统计点击、滚动和移动量。要换算成米，沿直尺移动 10 厘米即可估算 DPI，也能手动填写。",
-                    "Clicks, scrolling and motion counts work right away. For meters, move 10 cm along a ruler to estimate DPI or enter it manually.")),
-                Gap(12), Between(Txt(P.MouseDpi > 0 ? $"{P.MouseDpi} DPI" : T("未校准", "Not calibrated")),
-                    Btn(T("测量或填写 DPI", "Measure or enter DPI"), Calibration)),
-                Gap(9), Live(() => M.Distance > 0 ? Hint(T("来自 macOS 的单独移动量  ", "Separate macOS motion  ") + $"{M.Distance:N0} pt") : Gap(0)))));
+                    (T("拖拽估计", "Drags"), Num(M.Drags)),
+                    (T("原始移动量", "Raw motion"), $"{M.RawDistance:N0} ct"))))),
+            Gap(16), Section(T("移动距离", "Travel distance"), Stack(
+                Hint(T("光标移动按屏幕像素自动累计，无需校准。仅保存小时总量。旧版记录没有像素数据。",
+                    "Screen pixels are counted automatically. Only hourly totals are kept. Earlier versions have no pixel data.")),
+                Gap(13), Between(Stack(Value(() => P.MouseDpi > 0 ? T("桌面移动估算  ", "On desk  ") + MouseDistance()
+                        : T("桌面移动距离（可选）", "On-desk distance (optional)")),
+                    Gap(3), Hint(P.MouseDpi > 0 ? $"{P.MouseDpi:N0} DPI" :
+                        T("如需换算成米，可填写鼠标驱动中显示的 DPI。", "Enter the DPI from your mouse software to estimate meters."))),
+                    Btn(T("设置 DPI", "Set DPI"), Calibration)),
+                Live(() => M.Distance > 0 ? Hint(T("来自 macOS 的单独移动量  ", "Separate macOS motion  ") + $"{M.Distance:N0} pt") : Gap(0))),
+                Chip(T("自动统计像素", "Automatic pixels"))),
+            Gap(16), Section(T("每小时点击", "Clicks by hour"), Live(() => new Bars(summary.Clicks, 160, accent: Skin.Get("Teal")))));
     }
 
     private UIElement ShortcutPage()

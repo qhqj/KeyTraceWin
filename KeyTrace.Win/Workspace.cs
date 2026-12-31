@@ -160,6 +160,7 @@ internal static class ExampleData
                 {
                     Peak = random.Next(42, 165), Active = (int)(1230 * scale), Mouse = (int)(610 * scale),
                     Typing = (int)(940 * scale), Longest = (int)(270 * scale), RawDistance = 150000 * scale,
+                    ScreenPixels = Math.Round(127000 * scale),
                     Up = (int)(98 * scale), Down = (int)(167 * scale), Horizontal = (int)(11 * scale),
                     Drags = random.Next(9, 26), Doubles = random.Next(3, 9)
                 };

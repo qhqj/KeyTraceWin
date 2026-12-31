@@ -152,10 +152,12 @@ public sealed class Counter(Preferences options)
         });
     }
 
-    public void Motion(Hour slot, long tick, nint source, double distance, double vertical, double horizontal)
+    public void Motion(Hour slot, long tick, nint source, double distance, double vertical, double horizontal,
+        double? screenPixels = null)
     {
         if (!Running || !options.Mouse || !double.IsFinite(distance + vertical + horizontal) ||
-            distance < 0 || (distance == 0 && vertical == 0 && horizontal == 0)) return;
+            distance < 0 || (screenPixels is double px && (!double.IsFinite(px) || px < 0)) ||
+            (distance == 0 && vertical == 0 && horizontal == 0 && !(screenPixels > 0))) return;
         int drags = 0;
         if (distance > 0 && (down.Count > 0 || clicks.Count > 0))
         {
@@ -177,6 +179,7 @@ public sealed class Counter(Preferences options)
         Tally(slot, tick, true, false, false, m =>
         {
             m.RawDistance += distance;
+            if (screenPixels is double pixels) m.ScreenPixels = (m.ScreenPixels ?? 0) + pixels;
             m.Drags += drags;
             m.Up += Math.Max(vertical, 0);
             m.Down += Math.Max(-vertical, 0);

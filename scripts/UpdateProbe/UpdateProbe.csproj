@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <AssemblyName>KeyTrace</AssemblyName>
+    <Product>KeyTrace · 键迹</Product>
+    <PublishSingleFile>true</PublishSingleFile>
+    <SelfContained>false</SelfContained>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../KeyTrace.Win/UpdateInstaller.cs" Link="UpdateInstaller.cs" />
+    <Compile Include="../../KeyTrace.Win/ReleaseChannel.cs" Link="ReleaseChannel.cs" />
+  </ItemGroup>
+</Project>

@@ -84,8 +84,8 @@ internal sealed partial class MainWindow
     {
         var dialog = Dialog(T("鼠标校准", "Mouse calibration"), 504);
         var field = new TextBox { Text = P.MouseDpi.ToString(), Width = 115, MaxLength = 6 };
-        string guide = T("将鼠标放在直尺起点。点击开始后，沿直尺平移 10 厘米并停住，读数会自动填入。",
-            "Place the mouse at a ruler mark. Click Start, move straight for 10 cm and stop. The estimate will appear below.");
+        string guide = T("可直接填写鼠标驱动里的当前 DPI。也可点「开始测量」，沿直尺平移 10 厘米并停住，读数会自动填入。",
+            "Enter the current DPI from your mouse software, or click Start, move straight for 10 cm along a ruler and stop.");
         var status = Hint(state.Demo ? T("退出示例后可开始测量。", "Exit the demo to start measuring.") : guide, 14);
         var clock = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
         RawInput.TrialRegistration? registration = null;
@@ -139,7 +139,7 @@ internal sealed partial class MainWindow
             if (registration != null) Finish(T("测量已取消，窗口需要保持在前台。", "Cancelled. Keep the window in focus."));
         };
         dialog.Closing += (_, _) => Finish(guide);
-        Fill(dialog, Stack(Line(Ui.Icon("mouse", 22, Skin.Accent), Space(), Txt(T("移动 10 厘米", "Move 10 cm"), 19, bold: true)),
+        Fill(dialog, Stack(Line(Ui.Icon("mouse", 22, Skin.Accent), Space(), Txt(T("估算桌面移动距离", "Estimate on-desk distance"), 19, bold: true)),
             Gap(12), status, Gap(), start, Rule(17),
             Between(Txt(T("鼠标 DPI", "Mouse DPI")), field), Gap(10),
             Hint(T("也可手动填写。0 表示不换算。此数值用于所有鼠标的距离估算，校准期间不计入日常统计。",

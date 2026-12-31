@@ -69,8 +69,8 @@ internal sealed partial class MainWindow
         var dialog = Dialog(T("启用本机统计", "Enable local counting"), 540);
         Fill(dialog, Stack(Line(Ui.Icon("shield", 24, Skin.Accent), Space(),
                 Txt(T("启用键盘和鼠标统计", "Enable keyboard and mouse statistics"), 19, bold: true)),
-            Gap(17), Hint(T("启用后，键迹会在你使用其他应用时统计按键频次、按住时长、点击、滚动和相对移动量。鼠标可单独关闭，快捷键和设备分组默认关闭。",
-                "While you use other apps, KeyTrace counts keys, hold time, clicks, scrolls and relative movement. Mouse counting can be disabled. Shortcut and device grouping are off by default."), 14),
+            Gap(17), Hint(T("启用后，键迹会在你使用其他应用时统计按键频次、按住时长、点击、滚动、相对移动量和光标移动像素。鼠标可单独关闭，快捷键和设备分组默认关闭。",
+                "While you use other apps, KeyTrace counts keys, hold time, clicks, scrolling, raw motion and cursor travel in pixels. Mouse counting can be disabled. Shortcut and device grouping are off by default."), 14),
             Gap(), Hint(T("按本地小时汇总，不保存文本、输入顺序、剪贴板、窗口标题或坐标。数据库和导出文件未额外加密，稀疏的频次仍可能透露习惯。",
                 "Only hourly aggregates are kept. No text, input order, clipboard, window titles or coordinates. The database and exports are unencrypted. Sparse counts may reveal habits."), 14),
             Gap(), Hint(T("Windows 无法可靠识别所有密码框，敏感操作前请先暂停。关闭窗口后仍会在托盘运行，下次启动会沿用上次的启用或暂停状态。",

@@ -2,26 +2,32 @@
 
 [简体中文](README.zh-CN.md) · [Download Windows x64](https://github.com/qhqj/KeyTraceWin/releases/latest) · [**macOS version**](https://github.com/qhqj/KeyTrace) · [Privacy](PRIVACY.md) · [Testing](docs/TESTING.md)
 
-KeyTrace is an offline Windows tray app for exploring keyboard and mouse usage. See the keys you use most, follow activity by hour, or compare two periods. The Windows port uses C#, WPF, Windows Raw Input and local SQLite. It shares keyboard layouts and the hourly statistics format with [the original macOS app](https://github.com/qhqj/KeyTrace).
+KeyTrace counts keyboard and mouse activity locally from the Windows tray. See the keys you use most, follow activity by hour, or compare two periods. The Windows port uses C#, WPF, Windows Raw Input and local SQLite. It shares keyboard layouts and the hourly statistics format with [the original macOS app](https://github.com/qhqj/KeyTrace).
 
 ![KeyTrace in English, dark theme, AKKO Air 01 layout and generated totals](docs/images/overview-en.png)
 
 ## Quick start
 
-1. [Download the Windows x64 ZIP](https://github.com/qhqj/KeyTraceWin/releases/download/v1.1.0/KeyTrace-1.1.0-win-x64.zip), extract it to a permanent folder and open **KeyTrace.exe**. The package includes .NET. No installer or administrator access is required. This build is unsigned. Keep Windows security protections enabled.
+1. [Download the Windows x64 ZIP](https://github.com/qhqj/KeyTraceWin/releases/download/v1.2.0/KeyTrace-1.2.0-win-x64.zip), extract it to a permanent folder and open **KeyTrace.exe**. The package includes .NET. No installer or administrator access is required. This build is unsigned. Keep Windows security protections enabled.
 2. Counting is **off** on first launch. Choose **设置 → 语言 → English** to change the language. Read the overview notice and choose **Agree and start** to enable keyboard and mouse counts, match the keyboard and launch in the tray at sign-in. You can turn off the preselected sign-in option first. **Try demo** uses synthetic data isolated from personal history.
-3. **Upgrading from v1.0?** Right-click the old tray icon and quit first. Open the new executable. If you already agreed to counting, choose **Quick start** in Overview or **Settings → Quick setup**. Existing history, custom layouts, DPI, device groups and shortcut choices carry over. Use the new executable going forward. Older builds cannot read the new preferences.
+3. **Upgrading from v1.0 or v1.1?** Quit the old tray icon first. Open the new executable. Your statistics, layouts, preferences and pause state carry over. If sign-in launch points to the old folder, accept the prompt to switch the existing shortcut. No uninstall or repeat setup is needed.
 4. Closing an authorized window leaves the tray available. Left-click for today's summary, positioned using the taskbar edge and the clicked display's scale. Right-click to pause, resume or quit. A paused session stays paused at sign-in. Use **Settings → General → Open at sign-in** to disable the shortcut or recreate it after moving the app.
 
 **Pause before typing sensitive information.** Windows password fields can contribute to counts. The database and exports are unencrypted.
 
 [First launch](docs/images/quick-start.png) · [Upgrade](docs/images/upgrade.png) · [Tray panel](docs/images/tray.png)
 
-To check the download in PowerShell, compare the returned SHA-256 with the entry in `SHA256SUMS` on the [release page](https://github.com/qhqj/KeyTraceWin/releases/tag/v1.1.0).
+To check the download in PowerShell, compare the returned SHA-256 with the entry in `SHA256SUMS` on the [release page](https://github.com/qhqj/KeyTraceWin/releases/tag/v1.2.0).
 
 ```powershell
-Get-FileHash .\KeyTrace-1.1.0-win-x64.zip -Algorithm SHA256
+Get-FileHash .\KeyTrace-1.2.0-win-x64.zip -Algorithm SHA256
 ```
+
+## Future updates
+
+Starting with v1.2.0, choose **Settings → Software update → Check for updates**. When a newer stable version is available, review its version and size, then choose **Update and restart**. You can cancel during download. KeyTrace verifies the package, saves pending counts, exits, replaces the program in its existing folder and restarts. If the new program fails its self-check, the updater attempts to restore the previous copy.
+
+Keep the published x64 single-file build named `KeyTrace.exe` in a writable local folder. Checks are manual. The updater contacts this project's GitHub Releases and asset hosting only on request. The ZIP and SHA-256 are distributed through the same release. The executable is unsigned.
 
 ## Match your own keyboard
 
@@ -35,7 +41,13 @@ Check **Devices → Match keyboard layout automatically**. KeyTrace uses the rep
 
 ## Optional mouse calibration
 
-Buttons, scrolling and relative movement work immediately. To show an estimated distance in meters, go to **Mouse → Measure or enter DPI**. Enter the DPI if you know it. Otherwise, place the mouse at a ruler mark, choose **Start measurement**, move straight for **10 cm** and stop. Keep the window focused and use one mouse. The estimate appears after about 1.2 seconds of stillness. Choose **Save** to apply it. All mice share this setting. Recalibrate after changing DPI or enter zero to disable conversion.
+**Cursor travel in pixels works immediately.** The Mouse page estimates distance between consecutive samples of the physical screen pointer. Only hourly totals are retained. Old hours have no pixel data. Ranges spanning the upgrade show only observed pixel totals.
+
+* **Pixels (px)** count on-screen travel. Fast turns between samples may be missed. Cursor warps may add jumps.
+* **Raw motion (ct)** measures relative input from the device. Screen edges, pointer acceleration and games that lock the cursor can separate these totals.
+* **On-desk distance (m)** is optional. In **Mouse → Set DPI**, enter the current DPI from your mouse software or measure a straight 10 cm stroke with a ruler. All mice share this setting. Adjust it after switching DPI or enter zero to turn off conversion.
+
+![Automatic cursor travel with synthetic statistics](docs/images/mouse.png)
 
 ## Explore
 
@@ -43,7 +55,7 @@ Buttons, scrolling and relative movement work immediately. To show an estimated 
 | --- | --- |
 | Overview | Live session, date ranges, keyboard heatmap, count and percentage labels, key history and 3× PNG export. |
 | Keyboard | Frequent, infrequent and unused keys, hold times, typing runs, finger estimates, active and peak KPM. |
-| Mouse | Five buttons, estimated double clicks and drags, wheel totals and optional DPI calibration. |
+| Mouse | Five buttons, estimated double clicks and drags, wheel totals, cursor travel, raw motion and optional DPI calibration. |
 | Shortcuts | Opt in to exact listed combinations with Ctrl, Alt or Win. |
 | Trends | Previous interval, daily keys and clicks, weekdays, hours and a clickable annual calendar. |
 | Devices | Optional grouping, custom layouts and a focused keyboard check. |
@@ -54,9 +66,9 @@ Buttons, scrolling and relative movement work immediately. To show an estimated 
 
 ## Data
 
-The app keeps civil-hour totals under `%LOCALAPPDATA%\KeyTrace`. No account, telemetry, network calls, typed text, clipboard, application titles or input stream. Sparse counts can reveal habits. See [privacy and removal](PRIVACY.md).
+The app keeps civil-hour totals under `%LOCALAPPDATA%\KeyTrace`. Counting works offline. No account, telemetry, typed text, clipboard, application titles or input stream. Only a manual update contacts GitHub. Sparse counts can reveal habits. See [privacy and removal](PRIVACY.md).
 
-JSON backup covers every device and date. Restore validates first, pauses counting and replaces statistics transactionally. Export layouts separately. CSV has one metric per row. The `all` group already includes device totals. Windows relative motion uses `rawDistance`, separate from the macOS `distance` in points. The Windows build can read the macOS v1 schema. An older Mac build may drop the extra Windows distance field. Cross-platform tests used generated fixtures.
+JSON backup covers every device and date. Restore validates first, pauses counting and replaces statistics transactionally. Export layouts separately. CSV has one metric per row. The `all` group already includes device totals. Windows relative motion uses `rawDistance` and cursor travel uses the optional `screenPixels` field (`distance_px` in CSV). The macOS `distance` field holds points. The Windows build can read the macOS v1 schema. An older Mac build may drop the extra Windows distance field. Cross-platform tests used generated fixtures.
 
 ## Build
 

@@ -85,9 +85,11 @@ internal sealed partial class MainWindow
         var about = Fields(Field($"KeyTrace   ·   Windows    {version}", Line(
                 P.Consented && !state.Demo ? Btn(T("撤回同意", "Withdraw consent"), Withdraw) : Space(0), Space(),
                 Btn(T("退出程序", "Quit"), Quit)),
-                T("MIT 开源  ·  运行时离线  ·  数据仅存本机", "MIT license  ·  Offline  ·  Local storage")));
+                T("MIT 开源  ·  离线统计  ·  数据仅存本机", "MIT license  ·  Offline counting  ·  Local storage")));
         var content = Stack();
         if (!state.Demo) { content.Children.Add(QuickSettings()); content.Children.Add(Gap(16)); }
+        content.Children.Add(UpdateCard());
+        content.Children.Add(Gap(16));
         content.Children.Add(Stack(general, Gap(16), collection, Gap(16), backup, Gap(16), Card(about)));
         if (P.Consented && !state.Counter.Running && !state.Demo)
         {

@@ -2,26 +2,34 @@
 
 [English](README.md) · [下载 Windows x64](https://github.com/qhqj/KeyTraceWin/releases/latest) · [**macOS 原版**](https://github.com/qhqj/KeyTrace/blob/main/README.zh-CN.md) · [隐私说明](PRIVACY.md) · [测试记录](docs/TESTING.md)
 
-键迹是常驻 Windows 系统托盘的离线键盘与鼠标统计工具。你可以查某一天最常用的键、比较两段时间的输入习惯，或把年度报告导出为长图和 PDF。Windows 版使用 C#、WPF、Windows Raw Input 和本地 SQLite，沿用 [macOS 原版](https://github.com/qhqj/KeyTrace) 的布局与小时统计格式。
+键迹常驻 Windows 系统托盘，在本机离线统计键鼠活动。你可以查某一天最常用的键、比较两段时间的输入习惯，或把年度报告导出为长图和 PDF。Windows 版使用 C#、WPF、Windows Raw Input 和本地 SQLite，沿用 [macOS 原版](https://github.com/qhqj/KeyTrace) 的布局与小时统计格式。
 
 ![简体中文概览，ANSI 104 键盘，示例统计](docs/images/overview-zh.png)
 
 ## 一键开始
 
-1. [下载 Windows x64 压缩包](https://github.com/qhqj/KeyTraceWin/releases/download/v1.1.0/KeyTrace-1.1.0-win-x64.zip)，完整解压到固定文件夹，打开 **KeyTrace.exe**。随包包含 .NET，无需管理员权限。程序尚未签名，请保留 Windows 的安全保护。
+1. [下载 Windows x64 压缩包](https://github.com/qhqj/KeyTraceWin/releases/download/v1.2.0/KeyTrace-1.2.0-win-x64.zip)，完整解压到固定文件夹，打开 **KeyTrace.exe**。随包包含 .NET，无需管理员权限。程序尚未签名，请保留 Windows 的安全保护。
 2. **首次打开默认不统计。** 阅读概览页提示，点击「同意并一键启用」，即可开始键鼠统计、自动匹配键盘，并在下次登录 Windows 时启动到托盘。自启选项已预选，可以先关掉。想先看看效果可点「查看示例」，示例数据不会进入个人历史。
-3. **从旧版升级**时，先右键右下角托盘图标选择「退出」。打开新程序，已授权用户可在概览点「一键开启」。关闭过提示后可到「设置 → 一键设置」操作。新版读取原有历史和设置，保留手动布局、鼠标 DPI、分组和快捷键选项。旧版无法识别新增设置字段，升级后请使用新程序。
+3. **从 v1.0 或 v1.1 升级**时，先右键旧版托盘图标选择「退出」，再打开新程序。新版沿用原有统计、布局、设置和暂停状态。如果自启仍指向旧版，按提示确认后即可迁移已有快捷方式。无需卸载或再点「一键开启」。
 4. 关闭已授权的窗口会收起到托盘。左键打开今日概况，面板会按点击位置、当前屏幕缩放和任务栏边缘定位。右键可暂停、恢复或退出。暂停后重新登录仍会保持暂停。可在「设置 → 通用 → 登录时打开键迹」关闭自启。移动程序后请重新设置自启路径。
 
 **敏感操作前请先暂停。** Windows 密码框里的按键也可能计入频次，数据库和导出文件未额外加密。
 
 [首次启动界面](docs/images/quick-start.png) · [升级入口](docs/images/upgrade.png) · [托盘面板](docs/images/tray.png)
 
-在下载目录运行下面的 PowerShell 命令，可将结果与[发布页](https://github.com/qhqj/KeyTraceWin/releases/tag/v1.1.0)的 `SHA256SUMS` 对比。
+在下载目录运行下面的 PowerShell 命令，可将结果与[发布页](https://github.com/qhqj/KeyTraceWin/releases/tag/v1.2.0)的 `SHA256SUMS` 对比。
 
 ```powershell
-Get-FileHash .\KeyTrace-1.1.0-win-x64.zip -Algorithm SHA256
+Get-FileHash .\KeyTrace-1.2.0-win-x64.zip -Algorithm SHA256
 ```
+
+## 以后如何更新
+
+从 v1.2.0 起，打开 **「设置 → 软件更新 → 检查更新」**。有新版时会显示版本号和包大小。点「更新并重启」即可下载和校验，下载过程中可以取消。程序会保存统计、正常退出，在原文件夹替换程序并重新打开。自启动路径保持不变。若替换后的程序自检失败，更新器会尝试恢复旧版。
+
+仅正式发布的 Windows x64 单文件版支持原地升级。请保留文件名 `KeyTrace.exe`，放在可写的本地文件夹中。平时不检查更新，只有点击后才会访问本项目的 GitHub Releases 和下载服务。SHA-256 与 ZIP 来自同一发布页，程序尚未做代码签名。
+
+![设置页面的软件更新入口，使用测试配置](docs/images/updates.png)
 
 ## 按自己正在用的键盘定布局
 
@@ -34,7 +42,13 @@ Get-FileHash .\KeyTrace-1.1.0-win-x64.zip -Algorithm SHA256
 
 ## 鼠标需要校准吗？
 
-点击、滚轮和相对移动量可以直接统计。只有想把移动量换算成米时才需要 DPI。进入「鼠标 → 测量或填写 DPI」，已知数值可直接填写。也可以将鼠标放在直尺起点，点「开始测量」，沿直线移动 **10 厘米** 后停住。约 1.2 秒后自动填入估计值，确认后点「保存」。测量时请保持窗口在前台，只移动一只鼠标。当前所有鼠标共用一个 DPI，切换硬件档位后需要重新校准，填 0 可取消换算。
+**日常统计无需拿尺子。** 在「鼠标」页可直接查看点击、滚轮、光标移动距离和原始移动量。
+
+- **光标移动距离（px）** 按屏幕物理像素累计连续采样点之间的距离。只保存小时总量，不保存位置或轨迹。旧版没有像素数据，跨版本的时间段只包括新版采到的距离。
+- **原始移动量（ct）** 来自鼠标报告的相对位移。屏幕边缘、系统加速、游戏锁定光标和光标跳转都会影响两者的关系。快速转弯和采样间隔也会影响像素估算。
+- **桌面移动距离（m，可选）** 可在「鼠标 → 设置 DPI」填写鼠标驱动显示的当前 DPI。若不知道数值，也能沿直尺移动 10 厘米，停稳后确认并保存。所有鼠标共用该数值，更换档位后需要更新。填 0 不换算米数，像素统计照常工作。
+
+![自动统计光标移动像素的鼠标页，示例数据](docs/images/mouse.png)
 
 ## 功能
 
@@ -42,7 +56,7 @@ Get-FileHash .\KeyTrace-1.1.0-win-x64.zip -Algorithm SHA256
 | --- | --- |
 | 概览 | 实时会话、今日、昨日、最近 7 天或 30 天、本周、本月、本年、全部时间和自定义区间。热力图支持双字符、次数、占比、单键历史和 3 倍 PNG。 |
 | 键盘 | 高频、低频、未使用键，空格和退格占比，按住时长、活跃平均和峰值 KPM、最长连续输入、指法估计和单独的重复次数。 |
-| 鼠标 | 五键分布、双击与拖拽估计、滚轮、相对位移和 DPI 校准。 |
+| 鼠标 | 五键分布、双击与拖拽估计、滚轮、光标像素距离、原始位移和可选 DPI 换算。 |
 | 快捷键 | 默认关闭。可选择包含 Ctrl、Alt 或 Win 的明确组合，只统计精确匹配。 |
 | 历史趋势 | 对比上一等长时段、每日按键与点击、小时分布、星期分布、可点选的年度日历。 |
 | 设备管理 | 可选设备分组、逐组布局、键帽编辑、实物核对和 JSON 导入导出。 |
@@ -53,11 +67,11 @@ Get-FileHash .\KeyTrace-1.1.0-win-x64.zip -Algorithm SHA256
 
 ## 数据与迁移
 
-数据保存在 `%LOCALAPPDATA%\KeyTrace`。应用离线运行，无需账号，不保存输入正文、顺序、单次时间戳、剪贴板、窗口标题或移动轨迹。小时汇总仍可能透露使用习惯。详细边界及移除方式见[隐私说明](PRIVACY.md)。
+数据保存在 `%LOCALAPPDATA%\KeyTrace`。统计离线运行，只有手动更新时会联网。无需账号，不保存输入正文、顺序、单次时间戳、剪贴板、窗口标题或移动轨迹。小时汇总仍可能透露使用习惯。详细边界及移除方式见[隐私说明](PRIVACY.md)。
 
 JSON 备份覆盖所有日期与设备。恢复前先校验，随后暂停统计并以事务替换现有数据。自定义布局需要单独导出。CSV 每行一个指标，`all` 已包含设备组数据，请勿重复相加。
 
-Windows 版可读取 macOS v1 统计格式。Windows 相对移动量存放在 `rawDistance`，来自 macOS 的点数保留在 `distance`。旧版 macOS 再导出时可能丢失扩展字段。跨平台验证使用合成样本，建议保留原始备份。
+Windows 版可读取 macOS v1 统计格式。Windows 原始位移存放在 `rawDistance`，光标像素数存放在可选字段 `screenPixels`（CSV 为 `distance_px`），来自 macOS 的点数保留在 `distance`。旧版 macOS 再导出时可能丢失扩展字段。跨平台验证使用合成样本，建议保留原始备份。
 
 ## 从源码构建
 

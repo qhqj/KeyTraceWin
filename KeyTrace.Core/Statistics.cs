@@ -32,6 +32,14 @@ public sealed class Metrics
     [JsonRequired] public double Distance { get; set; } // Quartz points, if present in a Mac backup
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public double RawDistance { get; set; } // Relative Windows mouse counts
+    // Null means this hour predates screen travel or no cursor sample was available.
+    public double? ScreenPixels { get; set; }
+    internal Metrics WithoutPixels()
+    {
+        var copy = (Metrics)MemberwiseClone();
+        copy.ScreenPixels = null;
+        return copy;
+    }
     [JsonRequired] public double Up { get; set; }
     [JsonRequired] public double Down { get; set; }
     [JsonRequired] public double Horizontal { get; set; }
@@ -56,6 +64,7 @@ public sealed class Metrics
         Doubles += other.Doubles;
         Distance += other.Distance;
         RawDistance += other.RawDistance;
+        if (other.ScreenPixels is double pixels) ScreenPixels = (ScreenPixels ?? 0) + pixels;
         Up += other.Up;
         Down += other.Down;
         Horizontal += other.Horizontal;

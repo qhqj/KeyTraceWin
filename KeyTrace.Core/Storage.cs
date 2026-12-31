@@ -61,6 +61,7 @@ public static class Data
                 "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _) ||
             !Count(m.Active) || !Count(m.Typing) || !Count(m.Mouse) || !Count(m.Peak) || !Count(m.Longest) ||
             !Count(m.Doubles) || !Count(m.Drags) || !Amount(m.Distance) || !Amount(m.RawDistance) ||
+            (m.ScreenPixels is double pixels && !Amount(pixels)) ||
             !Amount(m.Up) || !Amount(m.Down) || !Amount(m.Horizontal) ||
             m.Keys.Any(p => p.Key is < 0 or > 511 || !Count(p.Value.Count) || !Count(p.Value.Repeats) ||
                 !Count(p.Value.Releases) || p.Value.HeldMS is < 0 or > 100_000_000_000) ||
@@ -107,6 +108,7 @@ public static class Data
             Metric("peak_kpm", m.Peak);
             Metric("longest_s", m.Longest);
             Metric("distance_raw", m.RawDistance);
+            if (m.ScreenPixels is double pixels) Metric("distance_px", pixels);
             Metric("distance_pt", m.Distance);
             Metric("up", m.Up);
             Metric("down", m.Down);
@@ -140,6 +142,13 @@ public sealed class Store : IDisposable
                     day INTEGER NOT NULL, hour INTEGER NOT NULL, device TEXT NOT NULL,
                     totals TEXT NOT NULL, PRIMARY KEY(day,hour,device)
                 ) WITHOUT ROWID;
+                CREATE TABLE IF NOT EXISTS cursor_pixels (
+                    day INTEGER NOT NULL, hour INTEGER NOT NULL, device TEXT NOT NULL,
+                    pixels REAL NOT NULL, PRIMARY KEY(day,hour,device)
+                ) WITHOUT ROWID;
+                CREATE TRIGGER IF NOT EXISTS delete_cursor_pixels AFTER DELETE ON hours BEGIN
+                    DELETE FROM cursor_pixels WHERE day=OLD.day AND hour=OLD.hour AND device=OLD.device;
+                END;
                 PRAGMA user_version=1;
                 """;
             command.ExecuteNonQuery();
@@ -159,7 +168,7 @@ public sealed class Store : IDisposable
     public IEnumerable<Row> Read(Interval span, string? device = null)
     {
         using var command = db.CreateCommand();
-        command.CommandText = "SELECT day,hour,device,totals FROM hours WHERE day BETWEEN @a AND @b"
+        command.CommandText = "SELECT day,hour,device,totals,pixels FROM hours LEFT JOIN cursor_pixels USING(day,hour,device) WHERE day BETWEEN @a AND @b"
             + (device != null ? " AND device=@d" : "") + " ORDER BY day,hour,device";
         command.Parameters.AddWithValue("@a", Hour.Number(span.Start));
         command.Parameters.AddWithValue("@b", Hour.Number(span.End));
@@ -169,6 +178,7 @@ public sealed class Store : IDisposable
         {
             var row = new Row(new(reader.GetInt32(0), reader.GetInt32(1), reader.GetString(2)),
                 JsonSerializer.Deserialize<Metrics>(reader.GetString(3), Data.Json)!);
+            if (!reader.IsDBNull(4)) row.Totals.ScreenPixels = reader.GetDouble(4);
             Data.Validate(row);
             yield return row;
         }
@@ -194,6 +204,7 @@ public sealed class Store : IDisposable
         var hour = cmd.Parameters.Add("@h", SqliteType.Integer);
         var device = cmd.Parameters.Add("@d", SqliteType.Text);
         var content = cmd.Parameters.Add("@m", SqliteType.Text);
+        var pixels = cmd.Parameters.Add("@px", SqliteType.Real);
         foreach (var (slot, value) in rows)
         {
             day.Value = slot.Day;
@@ -202,18 +213,27 @@ public sealed class Store : IDisposable
             var total = value;
             if (!replace)
             {
-                cmd.CommandText = "SELECT totals FROM hours WHERE day=@a AND hour=@h AND device=@d";
-                if (cmd.ExecuteScalar() is string s)
+                cmd.CommandText = "SELECT totals,pixels FROM hours LEFT JOIN cursor_pixels USING(day,hour,device) WHERE day=@a AND hour=@h AND device=@d";
+                using var previous = cmd.ExecuteReader();
+                if (previous.Read())
                 {
-                    total = JsonSerializer.Deserialize<Metrics>(s, Data.Json)!;
+                    total = JsonSerializer.Deserialize<Metrics>(previous.GetString(0), Data.Json)!;
+                    if (!previous.IsDBNull(1)) total.ScreenPixels = previous.GetDouble(1);
                     total.Add(value);
                 }
             }
             Data.Validate(new(slot, total));
-            content.Value = JsonSerializer.Serialize(total, Data.Json);
+            content.Value = JsonSerializer.Serialize(total.WithoutPixels(), Data.Json);
+            // v1.1 writes four positional columns and rejects unknown JSON fields. Keep both intact.
             cmd.CommandText = replace ? "INSERT INTO hours VALUES(@a,@h,@d,@m)" :
                 "INSERT OR REPLACE INTO hours VALUES(@a,@h,@d,@m)";
             cmd.ExecuteNonQuery();
+            if (total.ScreenPixels is double px)
+            {
+                pixels.Value = px;
+                cmd.CommandText = "INSERT OR REPLACE INTO cursor_pixels VALUES(@a,@h,@d,@px)";
+                cmd.ExecuteNonQuery();
+            }
         }
         tx.Commit();
     }
