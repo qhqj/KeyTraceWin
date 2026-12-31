@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AssemblyName>KeyTrace</AssemblyName>
+    <RootNamespace>KeyTrace.Win</RootNamespace>
+    <ApplicationIcon>Assets/KeyTrace.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Product>KeyTrace · 键迹</Product>
+    <Description>KeyTrace for Windows</Description>
+    <SatelliteResourceLanguages>zh-Hans;en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms;System.Drawing" />
+    <Using Include="System.IO" />
+    <Resource Include="Assets/KeyTrace.png" />
+    <EmbeddedResource Include="Assets/KeyTrace.ico" LogicalName="KeyTrace.ico" />
+    <ProjectReference Include="../KeyTrace.Core/KeyTrace.Core.csproj" />
+    <InternalsVisibleTo Include="KeyTrace.Tests" />
+  </ItemGroup>
+</Project>

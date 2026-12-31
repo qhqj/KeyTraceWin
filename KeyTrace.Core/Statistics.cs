@@ -14,7 +14,8 @@ public readonly record struct Hour(int Day, int HourOfDay, string Device)
 public record Row(Hour Slot, Metrics Totals);
 public record Archive(int Version, List<Row> Records);
 
-public record struct Stroke(long Count, long Repeats = 0, long HeldMS = 0, long Releases = 0)
+public record struct Stroke(long Count, [property: JsonRequired] long Repeats = 0,
+    [property: JsonRequired] long HeldMS = 0, [property: JsonRequired] long Releases = 0)
 {
     public static Stroke operator +(Stroke a, Stroke b) =>
         new(a.Count + b.Count, a.Repeats + b.Repeats, a.HeldMS + b.HeldMS, a.Releases + b.Releases);
@@ -22,22 +23,23 @@ public record struct Stroke(long Count, long Repeats = 0, long HeldMS = 0, long 
 
 public sealed class Metrics
 {
-    public Dictionary<int, Stroke> Keys { get; init; } = [];
-    public Dictionary<int, long> Buttons { get; init; } = [];
-    public Dictionary<int, long> Shortcuts { get; init; } = [];
-    public long Drags { get; set; }
-    public long Doubles { get; set; }
-    public double Distance { get; set; } // Quartz points, if present in a Mac backup
+    // Serialize by numeric identifier. Dictionary insertion order could reveal first-use order.
+    [JsonRequired] public SortedDictionary<int, Stroke> Keys { get; init; } = [];
+    [JsonRequired] public SortedDictionary<int, long> Buttons { get; init; } = [];
+    [JsonRequired] public SortedDictionary<int, long> Shortcuts { get; init; } = [];
+    [JsonRequired] public long Drags { get; set; }
+    [JsonRequired] public long Doubles { get; set; }
+    [JsonRequired] public double Distance { get; set; } // Quartz points, if present in a Mac backup
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public double RawDistance { get; set; } // Relative Windows mouse counts
-    public double Up { get; set; }
-    public double Down { get; set; }
-    public double Horizontal { get; set; }
-    public long Active { get; set; }
-    public long Typing { get; set; }
-    public long Mouse { get; set; }
-    public long Peak { get; set; }
-    public long Longest { get; set; }
+    [JsonRequired] public double Up { get; set; }
+    [JsonRequired] public double Down { get; set; }
+    [JsonRequired] public double Horizontal { get; set; }
+    [JsonRequired] public long Active { get; set; }
+    [JsonRequired] public long Typing { get; set; }
+    [JsonRequired] public long Mouse { get; set; }
+    [JsonRequired] public long Peak { get; set; }
+    [JsonRequired] public long Longest { get; set; }
 
     [JsonIgnore] public long Presses => Keys.Values.Sum(s => s.Count);
     [JsonIgnore] public long Clicks => Buttons.Values.Sum();

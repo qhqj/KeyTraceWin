@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="KeyTrace.Core/KeyTrace.Core.csproj" />
+  <Project Path="KeyTrace.Tests/KeyTrace.Tests.csproj" />
+  <Project Path="KeyTrace.Win/KeyTrace.Win.csproj" />
+</Solution>
