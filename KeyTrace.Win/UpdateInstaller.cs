@@ -45,14 +45,14 @@ internal sealed class UpdateInstaller
         return Process.Start(info) ?? throw new IOException("Could not start KeyTrace.");
     }
 
-    internal void HandOff(WindowsRelease release, Action flush)
+    internal void HandOff(WindowsRelease release, Action flush, int? residentId = null)
     {
         if (release.Version <= ReleaseChannel.Current || InstalledVersion(Incoming) != release.Version ||
             InstalledVersion(Target) != ReleaseChannel.Current || !string.Equals(Target, Environment.ProcessPath, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("KeyTrace version or location");
         using var ready = new EventWaitHandle(false, EventResetMode.ManualReset, Signal("ready"));
         using var commit = new EventWaitHandle(false, EventResetMode.ManualReset, Signal("commit"));
-        using var helper = Run(Incoming, "--finish-update", id.ToString("N"), Environment.ProcessId.ToString(CultureInfo.InvariantCulture));
+        using var helper = Run(Incoming, "--finish-update", id.ToString("N"), (residentId ?? Environment.ProcessId).ToString(CultureInfo.InvariantCulture));
         var clock = Stopwatch.StartNew();
         while (!ready.WaitOne(100))
             if (helper.HasExited || clock.Elapsed.TotalSeconds > 20) throw new IOException("Update preflight failed.");

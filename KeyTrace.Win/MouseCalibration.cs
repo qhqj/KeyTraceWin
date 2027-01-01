@@ -106,7 +106,7 @@ internal sealed partial class MainWindow
         start.Click += (_, _) =>
         {
             if (registration != null) { Finish(guide); return; }
-            if (testing || state.Demo || !dialog.IsActive || input?.Suspended == true) return;
+            if (testing || state.Demo || !dialog.IsActive || state.Remote?.Suspended == true) return;
             trial = new MouseTrial();
             try { registration = new((HwndSource)PresentationSource.FromVisual(dialog)!, trial); }
             catch (Win32Exception ex) { Finish(ex.Message); return; }

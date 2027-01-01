@@ -1,6 +1,5 @@
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Interop;
 using KeyTrace.Core;
 using static KeyTrace.Win.Ui;
 
@@ -12,25 +11,6 @@ internal sealed partial class MainWindow
     private bool detecting;
     private int detectionId;
     private string? setupResult;
-
-    internal static bool CanStartInTray(bool login, Preferences preferences, int warningCount) =>
-        login && preferences.Consented && preferences.Enabled && warningCount == 0;
-
-    internal void Start(bool login)
-    {
-        // Ordinary launches always show the main window. A failed login restore must also be visible.
-        if (CanStartInTray(login, P, state.Warnings.Count) && !testing)
-        {
-            new WindowInteropHelper(this).EnsureHandle();
-            if (state.Counter.Running && tray != null)
-            {
-                ReleaseView();
-                tray.NotifyLogin();
-                return;
-            }
-        }
-        Show();
-    }
 
     private string LayoutStatus => !P.AutoLayout ? T("使用手动布局", "Manual layout") :
         detecting ? T("正在匹配键盘…", "Checking keyboard…") :

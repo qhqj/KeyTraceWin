@@ -112,9 +112,10 @@ internal sealed partial class MainWindow
                 await ReleaseChannel.DownloadAsync(next, attempt.Stage, progress, token);
                 if (token.IsCancellationRequested || stopped || quitting) return;
                 if (checking || state.Demo) throw new InvalidOperationException(T("请先退出测量或示例。", "Finish calibration or exit the demo first."));
-                // Keep the input dispatcher blocked only for the final handoff, after the download.
-                attempt.HandOff(next, state.Flush);
+                // The resident waits for this window process before releasing the installed EXE.
+                attempt.HandOff(next, state.Flush, state.Remote?.HostId);
                 attempt = null;
+                state.Remote?.Send(Operation.Quit);
                 quitting = true;
                 Stop();
                 Application.Current.Shutdown();

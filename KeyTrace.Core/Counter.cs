@@ -1,8 +1,9 @@
 namespace KeyTrace.Core;
 
-// Only the UI dispatcher calls this counter. A flush clears pending totals only after COMMIT.
+// Only the resident dispatcher mutates the live counter. Clear pending totals only after COMMIT.
 public sealed class Counter(Preferences options)
 {
+    public Preferences Options { get => options; set => options = value; }
     private sealed class Activity
     {
         private readonly int[] bins = new int[60];
@@ -54,7 +55,7 @@ public sealed class Counter(Preferences options)
     private readonly Dictionary<(nint Source, int Button), (long Tick, double Motion)> clicks = [];
     private readonly Dictionary<string, Activity> activity = [];
     public Dictionary<Hour, Metrics> Pending { get; } = [];
-    public Dictionary<Hour, Metrics> Session { get; } = [];
+    public LiveSession Session { get; } = new();
     public bool Running { get; private set; }
     public long Revision { get; private set; }
     public int DoubleClickMs { get; set; } = 500;
@@ -83,19 +84,8 @@ public sealed class Counter(Preferences options)
         {
             if (!activity.TryGetValue(hour.Device, out var stream)) activity[hour.Device] = stream = new();
             var m = Cell(Pending, hour);
-            var live = Cell(Session, hour);
-            if (!release)
-            {
-                var (a, k, p) = (m.Active, m.Typing, m.Mouse);
-                stream.Note(m, hour.Day, tick / 1000, mouse, options.Idle, press);
-                live.Active += m.Active - a;
-                live.Typing += m.Typing - k;
-                live.Mouse += m.Mouse - p;
-                live.Peak = Math.Max(live.Peak, m.Peak);
-                live.Longest = Math.Max(live.Longest, m.Longest);
-            }
+            if (!release) stream.Note(m, hour.Day, tick / 1000, mouse, options.Idle, press);
             update(m);
-            update(live);
         }
         Apply(slot with { Device = "all" });
         if (options.GroupDevices && slot.Device != "all") Apply(slot);

@@ -6,12 +6,14 @@
     <UseWindowsForms>true</UseWindowsForms>
     <AssemblyName>KeyTrace</AssemblyName>
     <RootNamespace>KeyTrace.Win</RootNamespace>
+    <StartupObject>KeyTrace.Win.Entry</StartupObject>
     <ApplicationIcon>Assets/KeyTrace.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Product>KeyTrace · 键迹</Product>
     <Description>KeyTrace for Windows</Description>
     <SatelliteResourceLanguages>zh-Hans;en</SatelliteResourceLanguages>
     <DefineConstants Condition="'$(PublishSingleFile)' == 'true'">$(DefineConstants);KEYTRACE_PORTABLE</DefineConstants>
+    <DefineConstants Condition="'$(KeyTraceProbe)' == 'true'">$(DefineConstants);KEYTRACE_PROBE</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <Using Remove="System.Windows.Forms;System.Drawing" />

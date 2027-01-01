@@ -33,7 +33,9 @@ internal static partial class Program
             TestCounter();
             TestDates();
             TestStorage(folder);
+            TestSession(folder);
             TestTravel(folder);
+            TestTray(folder);
             TestUpdates(folder);
             if (args.Contains("--release"))
             {
@@ -151,7 +153,7 @@ internal static partial class Program
         var d = slot with { Device = "d-000000011234abcd" };
         c.Key(d, 76000, 2, 8, false);
         Check(m.Presses == n + 2 && c.Pending[d].Presses == 1, "device aggregation and simultaneous same key");
-        Check(c.Session[slot].Presses == m.Presses && c.Session[slot].Active == m.Active, "session consistency");
+        Check(c.Session.Count == 0 && c.Pending[slot].Active > 0, "unsaved metrics reside only in pending");
         var c2 = new Counter(p);
         c2.Gate(true);
         foreach (int sec in new[] { 0, 2, 9, 48 }) c2.Key(slot, sec * 1000, 1, sec, false);
@@ -181,7 +183,7 @@ internal static partial class Program
         using (var a = new Store(file))
         {
             a.Flush(c);
-            Check(c.Pending.Count == 0 && c.Session[slot].Presses == 1, "flush preserves session");
+            Check(c.Pending.Count == 0 && c.Session.Read(a, Interval.All, "all").Total.Presses == 1, "flush preserves session");
             c.Key(slot, 1300, 1, 49, true);
             c.Key(slot, 2200, 1, 1, false);
             a.Flush(c);

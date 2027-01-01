@@ -8,7 +8,7 @@ KeyTrace counts keyboard and mouse activity locally from the Windows tray. See t
 
 ## Quick start
 
-1. [Download the Windows x64 ZIP](https://github.com/qhqj/KeyTraceWin/releases/download/v1.2.0/KeyTrace-1.2.0-win-x64.zip), extract it to a permanent folder and open **KeyTrace.exe**. The package includes .NET. No installer or administrator access is required. This build is unsigned. Keep Windows security protections enabled.
+1. [Download the Windows x64 ZIP](https://github.com/qhqj/KeyTraceWin/releases/download/v1.2.1/KeyTrace-1.2.1-win-x64.zip), extract it to a permanent folder and open **KeyTrace.exe**. The package includes .NET. No installer or administrator access is required. This build is unsigned. Keep Windows security protections enabled.
 2. Counting is **off** on first launch. Choose **设置 → 语言 → English** to change the language. Read the overview notice and choose **Agree and start** to enable keyboard and mouse counts, match the keyboard and launch in the tray at sign-in. You can turn off the preselected sign-in option first. **Try demo** uses synthetic data isolated from personal history.
 3. **Upgrading from v1.0 or v1.1?** Quit the old tray icon first. Open the new executable. Your statistics, layouts, preferences and pause state carry over. If sign-in launch points to the old folder, accept the prompt to switch the existing shortcut. No uninstall or repeat setup is needed.
 4. Closing an authorized window leaves the tray available. Left-click for today's summary, positioned using the taskbar edge and the clicked display's scale. Right-click to pause, resume or quit. A paused session stays paused at sign-in. Use **Settings → General → Open at sign-in** to disable the shortcut or recreate it after moving the app.
@@ -17,11 +17,17 @@ KeyTrace counts keyboard and mouse activity locally from the Windows tray. See t
 
 [First launch](docs/images/quick-start.png) · [Upgrade](docs/images/upgrade.png) · [Tray panel](docs/images/tray.png)
 
-To check the download in PowerShell, compare the returned SHA-256 with the entry in `SHA256SUMS` on the [release page](https://github.com/qhqj/KeyTraceWin/releases/tag/v1.2.0).
+To check the download in PowerShell, compare the returned SHA-256 with the entry in `SHA256SUMS` on the [release page](https://github.com/qhqj/KeyTraceWin/releases/tag/v1.2.1).
 
 ```powershell
-Get-FileHash .\KeyTrace-1.2.0-win-x64.zip -Algorithm SHA256
+Get-FileHash .\KeyTrace-1.2.1-win-x64.zip -Algorithm SHA256
 ```
+
+## Background memory
+
+Since v1.2.1, the tray process counts activity and saves the totals. Opening the dashboard or the tray panel starts a second KeyTrace.exe for the interface. It begins shutting down about 350 ms after the last window closes. Reopening the dashboard restores the selected page and date range for the current run.
+
+For hours first created in this session, the resident keeps just the identifiers after saving. For hours with earlier history, it also keeps the current session's contribution. See the [memory measurements and limitations](docs/TESTING.md).
 
 ## Future updates
 
@@ -78,6 +84,7 @@ Use Windows x64, .NET 10 SDK and PowerShell 7.2 or later. NuGet supplies the SQL
 dotnet build KeyTraceWin.slnx -c Release
 dotnet run --project KeyTrace.Win -c Release
 dotnet run --project KeyTrace.Tests -c Release
+pwsh -File scripts/test-memory.ps1
 pwsh -File scripts/package.ps1
 ```
 

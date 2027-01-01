@@ -94,8 +94,8 @@ public readonly record struct Interval(DateOnly Start, DateOnly End)
         Period.Custom => custom,
         _ => new(today, today)
     };
-    public int Days => End.DayNumber - Start.DayNumber + 1;
-    public Interval? Previous => Start.DayNumber - Days < All.Start.DayNumber
+    [JsonIgnore] public int Days => End.DayNumber - Start.DayNumber + 1;
+    [JsonIgnore] public Interval? Previous => Start.DayNumber - Days < All.Start.DayNumber
         ? null : new(Start.AddDays(-Days), Start.AddDays(-1));
     public bool Covers(int day) => Hour.Number(Start) <= day && day <= Hour.Number(End);
 }

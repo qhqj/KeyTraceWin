@@ -1,9 +1,6 @@
-using System.Drawing;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Media;
 using KeyTrace.Core;
-using Forms = System.Windows.Forms;
 using static KeyTrace.Win.Ui;
 
 namespace KeyTrace.Win;
@@ -12,57 +9,40 @@ internal sealed class Tray : IDisposable
 {
     private readonly MainWindow main;
     private readonly Workspace state;
-    private readonly Icon icon;
-    private readonly Forms.NotifyIcon notify;
-    private readonly Forms.ContextMenuStrip menu = new();
     private Window? panel;
-    private bool notified;
-    private string T(string zh, string en) => state.P.T(zh, en);
-    private string ActionText => state.Demo ? T("退出示例", "Exit demo") : state.P.Enabled ?
-        T("暂停统计", "Pause") : state.P.Consented ? T("恢复统计", "Resume") : T("启用统计", "Enable");
+    private Action<Summary?, int>? updatePanel;
+    private (DateOnly Day, string Status, string Action, string Layout) panelInfo;
+    private long panelRevision;
+    private int panelSpeed;
+
+    internal event Action? PanelClosed;
+    internal bool IsOpen => panel != null;
+#if KEYTRACE_PROBE
+    internal void ClosePanel() => panel?.Close();
+#endif
     public Tray(MainWindow main, Workspace state)
     {
         this.main = main;
         this.state = state;
-        using var stream = typeof(Tray).Assembly.GetManifestResourceStream("KeyTrace.ico")!;
-        icon = new Icon(stream, 32, 32);
-        notify = new() { Icon = icon, Text = "KeyTrace", ContextMenuStrip = menu, Visible = true };
-        menu.Opening += (_, args) =>
-        {
-            menu.Items.Clear();
-            menu.Items.Add(T("打开键迹", "Open KeyTrace"), null, (_, _) => main.ShowDashboard());
-            menu.Items.Add(ActionText, null, (_, _) => main.Toggle());
-            menu.Items.Add(T("设置", "Settings"), null, (_, _) => main.ShowDashboard(7));
-            menu.Items.Add(new Forms.ToolStripSeparator());
-            menu.Items.Add(T("退出", "Quit"), null, (_, _) => main.Quit());
-            args.Cancel = false;
-        };
-        notify.MouseClick += (_, e) =>
-        {
-            // WinForms NotifyIcon mouse arguments do not contain the desktop point.
-            if (e.Button == Forms.MouseButtons.Left) OpenPanel(Forms.Cursor.Position);
-        };
-        notify.BalloonTipClicked += (_, _) => main.ShowDashboard();
     }
-    public void NotifyHidden()
-    {
-        if (notified) return;
-        notified = true;
-        notify.ShowBalloonTip(2500, "KeyTrace", T("键迹已收起至托盘。右键可暂停或退出。", "Right-click the tray icon to pause or quit."), Forms.ToolTipIcon.Info);
-    }
-    internal void NotifyLogin() => notify.ShowBalloonTip(3000, "KeyTrace",
-        T("登录后已恢复本机统计。右键托盘图标可暂停或退出。",
-          "Counting resumed at sign-in. Right-click the tray icon to pause or quit."), Forms.ToolTipIcon.Info);
-    private void OpenPanel(System.Drawing.Point click)
+
+    internal void OpenPanel(System.Drawing.Point click)
     {
         if (panel != null) { panel.Close(); return; }
         var window = CreatePanel();
         panel = window;
-        window.Closed += (_, _) => panel = null;
+        window.Closed += (_, _) =>
+        {
+            panel = null;
+            updatePanel = null;
+            window.Content = null;
+            if (!main.IsVisible) state.DropCache();
+            PanelClosed?.Invoke();
+        };
         window.Deactivated += (_, _) => { if (window.IsVisible) window.Close(); };
         Refresh();
         TrayPlacement.Open(window, (ScrollViewer)window.Content, click);
-        window.Activate();
+        if (window.ShowActivated) window.Activate();
     }
     internal static Window CreatePanel()
     {
@@ -75,25 +55,36 @@ internal sealed class Tray : IDisposable
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled }
         };
         window.PreviewKeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Escape) window.Close(); };
+        if (Entry.Probe) { window.Opacity = 0; window.ShowActivated = false; window.Topmost = false; }
         return window;
     }
     public void Refresh()
     {
-        var p = state.P;
-        int speed = state.Counter.Kpm("all", Environment.TickCount64);
-        var status = state.Demo ? T("示例", "Demo") :
-            state.Counter.Running ? T("统计中", "Active") : T("已暂停", "Paused");
+        if (panel is not { Content: ScrollViewer view } window) return;
         var date = Workspace.Today;
-        var data = state.Stats(new(date, date), device: "all");
-        string text = $"KeyTrace · {status}\n{T("按键", "Keys")} {Num(data.Total.Presses)}   {T("点击", "Clicks")} {Num(data.Total.Clicks)}   {speed} KPM";
-        if (notify.Text != text) notify.Text = text;
-        if (panel is not { } window || window.Content is not ScrollViewer view ||
-            window.IsMouseOver && view.Content != null) return;
-        view.Content = PanelContent(state, window, main, data, status, ActionText, speed);
+        var status = TrayIcon.StatusText(state, state.Demo);
+        var action = TrayIcon.ToggleText(state, state.Demo);
+        var info = (date, status, action, state.DefaultLayout);
+        int speed = state.Remote?.AllSpeed ?? state.Counter.Kpm("all", Environment.TickCount64);
+        bool rebuild = updatePanel == null || panelInfo != info;
+        bool changed = panelRevision != state.Revision;
+        if (!rebuild && !changed && speed == panelSpeed) return;
+        Summary Today() => state.Stats(new(date, date), device: "all");
+        if (rebuild)
+            view.Content = PanelContent(state, window, main, Today(), status, action, speed, out updatePanel);
+        else
+            updatePanel!(changed ? Today() : null, speed);
+        panelInfo = info;
+        panelRevision = state.Revision;
+        panelSpeed = speed;
     }
 
     internal static Border PanelContent(Workspace state, Window window, MainWindow main, Summary data,
-        string status, string actionText, int speed)
+        string status, string actionText, int speed) =>
+        PanelContent(state, window, main, data, status, actionText, speed, out _);
+
+    private static Border PanelContent(Workspace state, Window window, MainWindow main, Summary data,
+        string status, string actionText, int speed, out Action<Summary?, int> update)
     {
         var p = state.P;
         string T(string zh, string en) => p.T(zh, en);
@@ -102,12 +93,27 @@ internal sealed class Tray : IDisposable
             window.Close();
             action();
         }, primary);
+        var keys = Txt(Num(data.Total.Presses), 24, bold: true);
+        var clicks = Txt(Num(data.Total.Clicks), 24, bold: true);
+        var rate = Txt($"{speed} KPM", 13, Skin.Accent, true);
+        var active = Hint(Time(data.Total.Active));
+        var hours = new Bars(data.Hours, 52, mini: true);
+        var board = state.Boards.FirstOrDefault(b => b.Id == state.DefaultLayout) ?? state.Board;
+        var keyboard = new KeyboardMap(p, board, data.Total, mini: true);
+        update = (next, kpm) =>
+        {
+            rate.Text = $"{kpm} KPM";
+            if (next == null) return;
+            keys.Text = Num(next.Total.Presses);
+            clicks.Text = Num(next.Total.Clicks);
+            active.Text = Time(next.Total.Active);
+            hours.Update(next.Hours);
+            keyboard.Update(next.Total);
+        };
         var content = Stack(Between(Txt("KeyTrace", 18, bold: true), Chip(status)), Gap(),
-            Pair(Stack(Hint(T("今日按键", "Keys today")), Txt(Num(data.Total.Presses), 24, bold: true)),
-                Stack(Hint(T("鼠标点击", "Clicks")), Txt(Num(data.Total.Clicks), 24, bold: true))),
-            Gap(8), Between(Txt($"{speed} KPM", 13, Skin.Accent, true), Hint(Time(data.Total.Active))),
-            Gap(), new Bars(data.Hours, 52, mini: true), Gap(),
-            new KeyboardMap(p, state.Boards.FirstOrDefault(b => b.Id == state.DefaultLayout) ?? state.Board, data.Total, mini: true),
+            Pair(Stack(Hint(T("今日按键", "Keys today")), keys),
+                Stack(Hint(T("鼠标点击", "Clicks")), clicks)),
+            Gap(8), Between(rate, active), Gap(), hours, Gap(), keyboard,
             Rule(), Pair(ActionButton(T("打开键迹", "Open"), () => main.ShowDashboard(), true),
                 ActionButton(actionText, main.Toggle), gap: 10), Gap(10),
             Pair(ActionButton(T("设置", "Settings"), () => main.ShowDashboard(7)), ActionButton(T("退出", "Quit"), main.Quit), gap: 10));
@@ -116,9 +122,5 @@ internal sealed class Tray : IDisposable
     public void Dispose()
     {
         panel?.Close();
-        notify.Visible = false;
-        notify.Dispose();
-        menu.Dispose();
-        icon.Dispose();
     }
 }

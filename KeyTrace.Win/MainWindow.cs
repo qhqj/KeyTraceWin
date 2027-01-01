@@ -21,21 +21,25 @@ internal sealed partial class MainWindow : Window
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly List<Action> live = [];
     private readonly bool testing;
-    private RawInput? input;
+    private RegisteredWaitHandle? listener;
+    private int releaseId;
     private Tray? tray;
     private bool quitting, stopped, warning, checking;
-    private long lastSave = Environment.TickCount64, revision = -1;
+    private long revision = -1;
     private int lastKpm = -1;
     private DateOnly today = Workspace.Today;
     private Period period = Period.Today;
     private Interval custom = new(Workspace.Today, Workspace.Today);
     private int year = Workspace.Today.Year;
     private int page;
-    private ScrollViewer scroll = new();
+#if KEYTRACE_PROBE
+    internal int ProbePage => page;
+#endif
+    private ScrollViewer? scroll;
     private Summary summary = new();
     private Interval Span => page == 6 ? Interval.Year(year) : Interval.Resolve(period, today, custom);
     private bool Session => period == Period.Session && page != 6;
-    private int Kpm => state.Counter.Kpm(state.Device, Environment.TickCount64);
+    private int Kpm => state.Remote?.Speed ?? state.Counter.Kpm(state.Device, Environment.TickCount64);
     private string[] Titles => P.English
         ? ["Overview", "Keyboard", "Mouse", "Shortcuts", "Trends", "Devices", "Year in review", "Settings"]
         : ["概览", "键盘", "鼠标", "快捷键", "历史趋势", "设备管理", "年度报告", "设置"];
@@ -44,7 +48,7 @@ internal sealed partial class MainWindow : Window
         : ["实时会话", "今日", "昨日", "最近 7 天", "最近 30 天", "本周", "本月", "本年", "全部时间", "自定义日期"];
     private string RangeText => period == Period.Custom ? $"{custom.Start:yyyy-MM-dd} — {custom.End:yyyy-MM-dd}" : Periods[(int)period];
     private string Status => state.Demo ? T("示例数据", "Demo data") : state.Counter.Running
-        ? T("统计中", "Active") : input?.Suspended == true ? T("系统暂停", "Suspended") :
+        ? T("统计中", "Active") : state.Remote?.Suspended == true ? T("系统暂停", "Suspended") :
             P.Consented ? T("已暂停", "Paused") : T("未启用", "Off");
 
     [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(nint hwnd, int attr, ref int value, int size);
@@ -55,7 +59,6 @@ internal sealed partial class MainWindow : Window
         Skin.Set(P);
         Style = (Style)Application.Current.FindResource(typeof(Window));
         Title = T("键迹 · KeyTrace", "KeyTrace");
-        Icon = new BitmapImage(new Uri("pack://application:,,,/KeyTrace;component/Assets/KeyTrace.png"));
         var screen = SystemParameters.WorkArea;
         MinWidth = Math.Min(970, screen.Width - 12);
         MinHeight = Math.Min(602, screen.Height - 12);
@@ -67,24 +70,93 @@ internal sealed partial class MainWindow : Window
         StateChanged += (_, _) => SetMaximizeLabel();
         SourceInitialized += (_, _) =>
         {
-            // A tray-only login creates the HWND before WPF attaches the visual tree.
             var source = HwndSource.FromHwnd(new WindowInteropHelper(this).Handle)!;
             source.AddHook(FrameMessage);
             TitleTheme();
-            if (testing) return;
-            input = new(source, state.Counter, P);
-            input.DevicesChanged += DetectLayout;
-            input.Changed += () => Dispatcher.BeginInvoke(() => Guard(() => { state.Flush(); Build(); }));
-            input.Failed += message => Dispatcher.BeginInvoke(() => Error(message));
-            tray = new(this, state);
-            ApplyCapture();
-            DetectLayout();
-            Build();
-            timer.Tick += Tick;
-            timer.Start();
         };
-        IsVisibleChanged += (_, _) => { if (!IsVisible && !testing) ReleaseView(); };
-        Build();
+        IsVisibleChanged += (_, _) =>
+        {
+            if (IsVisible) Build();
+            else ReleaseView();
+        };
+    }
+    internal void Connect(Selection? lastView)
+    {
+        if (lastView != null)
+        {
+            (page, period, custom, year, state.Device) = lastView;
+            if (state.Device != "all" && !state.Devices().Contains(state.Device)) state.Device = "all";
+        }
+        tray = new(this, state);
+        tray.PanelClosed += ScheduleRelease;
+        if (Entry.Probe)
+        {
+            ShowActivated = false;
+            ShowInTaskbar = false;
+            Opacity = 0;
+        }
+        else DetectLayout();
+        timer.Tick += Tick;
+        timer.Start();
+        listener = ThreadPool.RegisterWaitForSingleObject(state.Remote!.Wake,
+            (_, _) => Dispatcher.BeginInvoke(Receive), null, Timeout.Infinite, false);
+        Receive();
+    }
+    private void Receive()
+    {
+        if (stopped) return;
+        Guard(() =>
+        {
+            var actions = state.Remote!.Send(Operation.Commands).Actions!;
+            foreach (var action in actions)
+            {
+                if (stopped) return;
+                switch (action.Kind)
+                {
+                    case View.Open: ShowDashboard(); break;
+                    case View.Launch: ShowDashboard(); OfferStartupMigration(); break;
+                    case View.Settings: ShowDashboard(7); break;
+                    case View.Panel: tray!.OpenPanel(new(action.X, action.Y)); break;
+                    case View.Toggle: Toggle(); break;
+                    case View.Quit: Quit(); break;
+                }
+#if KEYTRACE_PROBE
+                MemoryProbe.CheckWindow(this, state, action, tray!);
+#endif
+            }
+            ScheduleRelease();
+        });
+    }
+    private async void ScheduleRelease()
+    {
+        if (stopped || testing || IsVisible || tray?.IsOpen == true) return;
+        int id = ++releaseId;
+        await System.Threading.Tasks.Task.Delay(350);
+        if (id != releaseId || stopped || IsVisible || tray?.IsOpen == true) return;
+        if (checking || warning || Application.Current.Windows.OfType<Window>().Any(w => w.IsVisible))
+        {
+            ScheduleRelease();
+            return;
+        }
+        Guard(() =>
+        {
+            var selected = new Selection(page, period, custom, year, state.Device);
+            if (!state.Remote!.Send(Operation.Release, lastView: selected).Released) { Receive(); return; }
+            quitting = true;
+            Stop();
+            Application.Current.Shutdown();
+        });
+    }
+    internal void CaptureStateChanged()
+    {
+        if (stopped) return;
+        Guard(() =>
+        {
+            if (state.Remote == null) state.Flush();
+            // A queued lock/resume callback may run after the window was hidden.
+            if (IsVisible) Build(true);
+            else tray?.Refresh();
+        });
     }
     private void TitleTheme()
     {
@@ -93,28 +165,33 @@ internal sealed partial class MainWindow : Window
     }
     private void ReleaseView()
     {
+        pressedMax = false;
         maximize = null;
         live.Clear();
+        System.Windows.Input.FocusManager.SetFocusedElement(this, null);
         Content = null;
-        scroll = new();
+        scroll = null;
         summary = new();
         state.DropCache();
     }
     internal void ShowDashboard(int? target = null)
     {
+        if (stopped) return;
         if (target.HasValue) page = target.Value;
-        if (Content == null || target.HasValue) Build();
         if (!IsVisible) Show();
+        else if (Content == null || target.HasValue) Build();
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
-        Activate();
+        if (ShowActivated) Activate();
     }
     protected override void OnClosing(CancelEventArgs e)
     {
-        if (!testing && !quitting && tray != null && (P.Consented || state.Counter.Running))
+        if (state.Remote?.Disconnected == true) { base.OnClosing(e); return; }
+        if (!testing && !quitting && !stopped && tray != null && (P.Consented || state.Counter.Running))
         {
             e.Cancel = true;
             Hide();
-            tray.NotifyHidden();
+            Guard(() => state.Remote?.Send(Operation.Hidden));
+            ScheduleRelease();
             return;
         }
         base.OnClosing(e);
@@ -128,6 +205,7 @@ internal sealed partial class MainWindow : Window
         {
             if (!Ask(e.Message + "\n\n" + T("未保存的计数将丢失，仍要退出？", "Quit and lose unsaved counts?"))) return;
         }
+        state.Remote?.Send(Operation.Quit);
         quitting = true;
         Stop();
         Application.Current.Shutdown();
@@ -138,44 +216,38 @@ internal sealed partial class MainWindow : Window
         stopped = true;
         timer.Stop();
         tray?.Dispose();
-        input?.Dispose();
+        listener?.Unregister(null);
+        if (state.Remote != null) return;
         try { state.Flush(); }
         catch (Exception ex) { if (!quitting) MessageBox.Show(ex.Message, "KeyTrace"); }
     }
     private void Tick(object? sender, EventArgs e)
     {
-        input?.ExpireCursor(Environment.TickCount64);
         if (warning || stopped) return;
         try
         {
+            var remote = state.Remote!;
+            var old = (state.Counter.Running, P.Enabled, remote.Suspended);
+            int devices = remote.DevicesChanged;
+            remote.Send(Operation.Refresh);
+            if (devices != remote.DevicesChanged) DetectLayout();
             var date = Workspace.Today;
-            if (today != date)
-            {
-                if (today.Year == year) year = date.Year;
-                today = date;
-                state.ApplyRetention();
-                if (IsVisible) Build();
-            }
-            if (Environment.TickCount64 - lastSave >= P.SaveSeconds * 1000L)
-            {
-                state.Flush();
-                lastSave = Environment.TickCount64;
-            }
-            tray?.Refresh();
+            bool rebuild = today != date || old != (state.Counter.Running, P.Enabled, remote.Suspended);
+            if (today.Year == year) year = date.Year;
+            today = date;
+            if (rebuild) CaptureStateChanged();
+            if (!rebuild || IsVisible) tray?.Refresh();
             if (!IsVisible || WindowState == WindowState.Minimized || page == 7) return;
-            if (state.Counter.Revision != revision || lastKpm != Kpm)
+            if (state.Revision != revision || lastKpm != Kpm)
             {
-                revision = state.Counter.Revision;
+                revision = state.Revision;
                 lastKpm = Kpm;
                 RefreshCurrent();
             }
         }
         catch (Exception ex)
         {
-            P.Enabled = false;
-            ApplyCapture();
-            lastSave = Environment.TickCount64;
-            Error(ex.Message);
+            if (!Application.Current.Dispatcher.HasShutdownStarted) Error(ex.Message);
         }
     }
 
@@ -189,9 +261,7 @@ internal sealed partial class MainWindow : Window
         if (testing) return;
         try
         {
-            if (input == null) return;
-            input.CheckingLayout = checking || state.Demo;
-            input.Apply();
+            state.Remote?.Send(Operation.Gate, P, checking);
         }
         catch (Exception ex) { P.Enabled = false; Error(ex.Message); }
     }
@@ -231,10 +301,17 @@ internal sealed partial class MainWindow : Window
     }
     private void Error(string message)
     {
+        if (state.Remote?.Disconnected == true) return;
+#if KEYTRACE_PROBE
+        warning = true;
+        MemoryProbe.Fail(message);
+        Application.Current.Shutdown(1);
+#else
         if (warning) return;
         warning = true;
         try { MessageBox.Show(message, T("键迹 · 操作未完成", "KeyTrace · Operation failed"), MessageBoxButton.OK, MessageBoxImage.Warning); }
         finally { warning = false; }
+#endif
     }
     private bool Ask(string message) => MessageBox.Show(this, message, Title, MessageBoxButton.YesNo,
         MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
@@ -271,11 +348,14 @@ internal sealed partial class MainWindow : Window
     }
     internal void Build(bool keepPosition = false)
     {
-        var offset = keepPosition ? scroll.VerticalOffset : 0;
+        // The screenshot harness explicitly renders pages before it creates an HWND.
+        if (stopped || (!IsVisible && (!testing || new WindowInteropHelper(this).Handle != 0))) return;
+        var offset = keepPosition ? scroll?.VerticalOffset ?? 0 : 0;
         live.Clear();
         Skin.Set(P);
         if (PresentationSource.FromVisual(this) != null) TitleTheme();
         Title = T("键迹 · KeyTrace", "KeyTrace");
+        Icon ??= new BitmapImage(new Uri("pack://application:,,,/KeyTrace;component/Assets/KeyTrace.png"));
         if (page != 7) summary = state.Stats(Span, Session);
         string[] icons = ["grid", "keyboard", "mouse", "shortcut", "trend", "devices", "year", "settings"];
         var logo = new Image { Source = Icon, Width = 43, Height = 43, Margin = new(3, 0, 8, 0) };

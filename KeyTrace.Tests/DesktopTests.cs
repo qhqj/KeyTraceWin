@@ -74,18 +74,18 @@ internal static partial class Program
         var upgraded = Data.Load(legacy);
         Check(upgraded.Board == "air01" && !upgraded.AutoLayout && !upgraded.QuickSetupSeen && upgraded.MouseDpi == 1200 &&
             upgraded.Bindings["d-000000011234abcd"] == "tkl", "v1.0 settings survive upgrade");
-        Check(!MainWindow.CanStartInTray(true, upgraded, 0), "paused login stays visible");
+        Check(!Resident.CanStartInTray(true, upgraded, 0), "paused login stays visible");
         upgraded.Enabled = true;
-        Check(MainWindow.CanStartInTray(true, upgraded, 0), "authorized active sign-in");
-        Check(!MainWindow.CanStartInTray(false, upgraded, 0), "ordinary launch shows dashboard");
-        Check(!MainWindow.CanStartInTray(true, upgraded, 1), "startup warning stays visible");
+        Check(Resident.CanStartInTray(true, upgraded, 0), "authorized active sign-in");
+        Check(!Resident.CanStartInTray(false, upgraded, 0), "ordinary launch shows dashboard");
+        Check(!Resident.CanStartInTray(true, upgraded, 1), "startup warning stays visible");
         upgraded.Consented = false;
-        Check(!MainWindow.CanStartInTray(true, upgraded, 0), "no consent, no tray startup");
+        Check(!Resident.CanStartInTray(true, upgraded, 0), "no consent, no tray startup");
         using var state = new Workspace(Path.Combine(folder, "quick"));
         var w = new MainWindow(state, testing: true) { ShowInTaskbar = false };
         w.Opacity = 0;
         w.ShowActivated = false;
-        w.Start(true);
+        if (!Resident.CanStartInTray(true, state.P, 0)) w.Show();
         w.UpdateLayout();
         Check(!state.P.Consented && !state.Counter.Running, "login argument does not authorize counting");
         var root = (FrameworkElement)w.Content;
@@ -125,9 +125,69 @@ internal static partial class Program
     [DllImport("user32.dll")] private static extern nint SendMessage(nint window, int message, nint w, nint l);
     private static void Pump() => Dispatcher.CurrentDispatcher.Invoke(DispatcherPriority.ApplicationIdle, () => { });
 
+    // Keep local references to the page out of the lifetime test's stack frame.
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static WeakReference ShowAndHide(MainWindow window)
+    {
+        window.Show();
+        Pump();
+        window.Navigate(2);
+        Pump();
+        var page = (FrameworkElement)window.Content;
+        Check(Tree(page).OfType<TextBlock>().Any(t => t.Text == "光标移动距离"), "mouse page appears on demand");
+        var focus = Tree(page).OfType<Button>().First();
+        System.Windows.Input.FocusManager.SetFocusedElement(window, focus);
+        // The delayed capture-change notification should observe the hidden state at dispatch.
+        window.Dispatcher.BeginInvoke(window.CaptureStateChanged);
+        window.Hide();
+        Pump();
+        Check(System.Windows.Input.FocusManager.GetFocusedElement(window) == null, "hidden window releases logical focus");
+        return new WeakReference(page);
+    }
+
+    private static void TestHiddenDashboard(string folder)
+    {
+        using var state = new Workspace(Path.Combine(folder, "hidden-dashboard"));
+        state.P.Consented = state.P.Enabled = state.P.QuickSetupSeen = true;
+        state.P.Theme = 1;
+        state.Counter.Gate(true); // Synthetic counter only. No Raw Input, real login shortcut or tray.
+        var window = new MainWindow(state, testing: true) { ShowActivated = false, ShowInTaskbar = false, Opacity = 0 };
+        Check(window.Content == null, "no dashboard built in constructor");
+        new WindowInteropHelper(window).EnsureHandle();
+        Pump();
+        Check(new WindowInteropHelper(window).Handle != 0 && !window.IsVisible && window.Content == null,
+            "creating a window handle does not allocate a hidden dashboard");
+        state.Counter.Motion(Hour.At(DateTime.Now), 1000, 1, 10, 0, 0, 5);
+        window.CaptureStateChanged();
+        Check(window.Content == null && state.Counter.Pending.Count == 0 &&
+            state.Database.Read(Interval.All).Single().Totals.ScreenPixels == 5,
+            "session transition flushes without creating a dashboard");
+        var oldPage = ShowAndHide(window);
+        window.Build(true);
+        Check(!window.IsVisible && window.Content == null && state.Counter.Running, "late notifications cannot rebuild hidden pages");
+        state.P.English = true;
+        state.P.Theme = 2;
+        window.Show();
+        Pump();
+        Check(Skin.Dark && window.Content is FrameworkElement page && Tree(page).OfType<TextBlock>().Any(t => t.Text == "Cursor travel"),
+            "reopen rebuilds the last page in the current theme and language");
+        window.Hide();
+        Pump();
+        // Only the test collects to check reachability. Production never forces a collection.
+        for (int i = 0; i < 3 && oldPage.IsAlive; i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            Pump();
+        }
+        Check(!oldPage.IsAlive && window.Content == null, "discarded dashboard can be collected while HWND stays alive");
+        window.Close();
+    }
+
     // Optional native smoke checks. No NotifyIcon, input registration, real user profile or real startup folder.
     private static void NativeWindows(string folder, string? output)
     {
+        TestHiddenDashboard(folder);
         var link = Path.Combine(folder, "test-login.lnk");
         StartupShortcut.Set(link, true, Environment.ProcessPath!);
         Check(File.Exists(link) && File.ReadAllBytes(link).Length > 60, "create disposable link");

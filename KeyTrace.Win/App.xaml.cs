@@ -1,14 +1,10 @@
 using System.Windows;
-using System.Windows.Threading;
 using KeyTrace.Core;
 
 namespace KeyTrace.Win;
 
 public partial class App : Application
 {
-    private Mutex? mutex;
-    private EventWaitHandle? open;
-    private RegisteredWaitHandle? listener;
     private Workspace? state;
     private MainWindow? window;
     protected override void OnStartup(StartupEventArgs e)
@@ -35,43 +31,36 @@ public partial class App : Application
             }
             return;
         }
-        const string id = @"Local\KeyTraceWin.7b3ed82f";
-        open = new EventWaitHandle(false, EventResetMode.AutoReset, id + ".open");
-        mutex = new Mutex(false, id, out bool first);
-        if (!first)
+        if (e.Args is not ["--interface", var key] || !Guid.TryParseExact(key, "N", out var id))
         {
-            open.Set();
-            Shutdown();
+            Shutdown(1);
             return;
         }
         try
         {
-            var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KeyTrace");
-            state = new Workspace(folder);
-            state.ApplyRetention();
+            state = new Workspace(Entry.Folder, initial: new());
+            state.Remote = new(id, state);
+            var hello = state.Remote.Send(Operation.Hello);
             window = new MainWindow(state);
             MainWindow = window;
-            window.Start(e.Args.Contains("--login", StringComparer.OrdinalIgnoreCase));
-            listener = ThreadPool.RegisterWaitForSingleObject(open, (_, _) =>
-                Dispatcher.BeginInvoke(() => window.ShowDashboard()), null, Timeout.Infinite, false);
-            if (state.Warnings.Count > 0) MessageBox.Show(window, string.Join("\n", state.Warnings), "KeyTrace",
-                MessageBoxButton.OK, MessageBoxImage.Warning);
-            if (e.Args is ["--updated", var job]) _ = UpdateInstaller.CleanAfterRestart(job);
-            else if (e.Args.Length == 0) window.OfferStartupMigration();
+            window.Connect(hello.LastView);
+            if (state.Warnings.Count > 0)
+                MessageBox.Show(string.Join("\n", state.Warnings), "KeyTrace", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         catch (Exception ex)
         {
+#if KEYTRACE_PROBE
+            MemoryProbe.Fail(ex.ToString());
+#else
             MessageBox.Show(ex.Message, "KeyTrace · 启动失败", MessageBoxButton.OK, MessageBoxImage.Error);
+#endif
             Shutdown(1);
         }
     }
     protected override void OnExit(ExitEventArgs e)
     {
-        listener?.Unregister(null);
         window?.Stop();
         state?.Dispose();
-        open?.Dispose();
-        mutex?.Dispose();
         base.OnExit(e);
     }
 }

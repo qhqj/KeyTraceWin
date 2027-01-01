@@ -120,11 +120,12 @@ public static class Data
 public sealed class Store : IDisposable
 {
     private readonly SqliteConnection db;
-    public Store(string path)
+    public Store(string path, bool openExisting = false)
     {
         db = new SqliteConnection(new SqliteConnectionStringBuilder
         {
-            DataSource = path, Pooling = false, DefaultTimeout = 3
+            DataSource = path, Pooling = false, DefaultTimeout = 3,
+            Mode = openExisting ? SqliteOpenMode.ReadWrite : SqliteOpenMode.ReadWriteCreate
         }.ToString());
         db.Open();
         try
@@ -133,11 +134,16 @@ public sealed class Store : IDisposable
             command.CommandText = "PRAGMA user_version";
             if (Convert.ToInt64(command.ExecuteScalar()) > 1) throw new InvalidDataException("Newer database");
             command.CommandText = """
-                PRAGMA journal_mode=DELETE;
                 PRAGMA synchronous=FULL;
                 PRAGMA secure_delete=ON;
                 PRAGMA temp_store=MEMORY;
                 PRAGMA cache_size=-1024;
+                """;
+            command.ExecuteNonQuery();
+            // The resident owns schema creation. Opening a panel must not write the database header.
+            if (openExisting) return;
+            command.CommandText = """
+                PRAGMA journal_mode=DELETE;
                 CREATE TABLE IF NOT EXISTS hours (
                     day INTEGER NOT NULL, hour INTEGER NOT NULL, device TEXT NOT NULL,
                     totals TEXT NOT NULL, PRIMARY KEY(day,hour,device)
@@ -186,11 +192,14 @@ public sealed class Store : IDisposable
     public void Flush(Counter counter)
     {
         if (counter.Pending.Count == 0) return;
-        Write(counter.Pending.Select(p => new Row(p.Key, p.Value)), false);
+        var inserted = new HashSet<Hour>();
+        Write(counter.Pending.Select(p => new Row(p.Key, p.Value)), false, inserted);
+        // Publish the session changes only after the transaction has committed.
+        counter.Session.Committed(counter.Pending, inserted);
         counter.Pending.Clear();
     }
     public void Restore(IEnumerable<Row> rows) => Write(rows, true);
-    private void Write(IEnumerable<Row> rows, bool replace)
+    private void Write(IEnumerable<Row> rows, bool replace, HashSet<Hour>? inserted = null)
     {
         using var tx = db.BeginTransaction();
         using var cmd = db.CreateCommand();
@@ -221,6 +230,7 @@ public sealed class Store : IDisposable
                     if (!previous.IsDBNull(1)) total.ScreenPixels = previous.GetDouble(1);
                     total.Add(value);
                 }
+                else inserted!.Add(slot);
             }
             Data.Validate(new(slot, total));
             content.Value = JsonSerializer.Serialize(total.WithoutPixels(), Data.Json);
@@ -244,5 +254,77 @@ public sealed class Store : IDisposable
         cmd.Parameters.AddWithValue("@a", Hour.Number(span.Start));
         cmd.Parameters.AddWithValue("@b", Hour.Number(span.End));
         return cmd.ExecuteNonQuery();
+    }
+}
+
+// SQLite owns the complete totals for hours created by this run. If a slot already
+// existed at launch, only this session's increments belong in the live view.
+public sealed class LiveSession
+{
+    private readonly HashSet<Hour> created = [];
+    private readonly Dictionary<Hour, Metrics> overlaps = [];
+    public int CreatedCount => created.Count;
+    public int OverlapCount => overlaps.Count;
+    public int Count => CreatedCount + OverlapCount;
+
+    internal void Committed(Dictionary<Hour, Metrics> pending, HashSet<Hour> inserted)
+    {
+        created.UnionWith(inserted);
+        foreach (var (slot, delta) in pending)
+        {
+            if (created.Contains(slot)) continue;
+            if (!overlaps.TryGetValue(slot, out var live)) overlaps[slot] = live = new();
+            live.Add(delta);
+        }
+    }
+
+    public void Erase(Interval span)
+    {
+        created.RemoveWhere(slot => span.Covers(slot.Day));
+        foreach (var slot in overlaps.Keys.Where(slot => span.Covers(slot.Day)).ToArray()) overlaps.Remove(slot);
+    }
+
+    public void Clear()
+    {
+        created.Clear();
+        overlaps.Clear();
+    }
+
+    // Snapshots are requested only while a separate view needs the live session.
+    public Hour[] CreatedHours() => [.. created];
+    public Row[] OverlappingHours() => overlaps.Select(pair =>
+    {
+        var copy = new Metrics();
+        copy.Add(pair.Value);
+        return new Row(pair.Key, copy);
+    }).ToArray();
+    public void Load(Hour[] createdHours, Row[] overlappingHours)
+    {
+        Clear();
+        created.UnionWith(createdHours);
+        foreach (var row in overlappingHours)
+        {
+            if (created.Contains(row.Slot)) throw new InvalidDataException("Overlapping live session hours");
+            overlaps.Add(row.Slot, row.Totals);
+        }
+    }
+
+    // The caller overlays still-pending data exactly once after this committed summary.
+    public Summary Read(Store store, Interval span, string device)
+    {
+        var summary = new Summary();
+        int first = int.MaxValue, last = int.MinValue;
+        foreach (var slot in created)
+        {
+            if (slot.Device != device || !span.Covers(slot.Day)) continue;
+            first = Math.Min(first, slot.Day);
+            last = Math.Max(last, slot.Day);
+        }
+        if (first <= last)
+            foreach (var row in store.Read(new(Hour.Date(first), Hour.Date(last)), device))
+                if (created.Contains(row.Slot)) summary.Include(row.Slot, row.Totals);
+        foreach (var (slot, delta) in overlaps)
+            if (slot.Device == device && span.Covers(slot.Day)) summary.Include(slot, delta);
+        return summary;
     }
 }

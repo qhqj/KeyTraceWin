@@ -2,7 +2,6 @@ using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
-using System.Windows.Interop;
 using KeyTrace.Core;
 
 namespace KeyTrace.Win;
@@ -52,11 +51,11 @@ internal sealed partial class RawInput : IDisposable
     private static extern bool WTSRegisterSessionNotification(nint window, uint flags);
     [DllImport("wtsapi32.dll")] private static extern bool WTSUnRegisterSessionNotification(nint window);
 
-    private readonly HwndSource window;
+    private readonly nint window;
     private readonly Counter counter;
     private readonly CursorTravel travel = new();
     public void ExpireCursor(long now) => travel.Expire(now);
-    private readonly Preferences options;
+    private Preferences options => counter.Options;
     private readonly Dictionary<nint, string> groups = [];
     private readonly bool sessionEvents;
     private bool registered, withMouse, locked, disconnected, asleep;
@@ -68,14 +67,12 @@ internal sealed partial class RawInput : IDisposable
     private static readonly uint HeaderSize = (uint)Marshal.SizeOf<Header>();
     private static readonly uint PacketSize = (uint)Marshal.SizeOf<Packet>();
 
-    public RawInput(HwndSource source, Counter counter, Preferences options)
+    public RawInput(nint source, Counter counter)
     {
         window = source;
         this.counter = counter;
-        this.options = options;
         counter.DoubleClickMs = (int)GetDoubleClickTime();
-        sessionEvents = WTSRegisterSessionNotification(window.Handle, 0);
-        window.AddHook(Handle);
+        sessionEvents = WTSRegisterSessionNotification(window, 0);
     }
 
     private void Register(bool enable, bool mouse)
@@ -84,7 +81,7 @@ internal sealed partial class RawInput : IDisposable
         {
             Page = 1, Usage = usage,
             Flags = enable ? 0x100u | 0x2000u : 1u, // INPUTSINK | DEVNOTIFY, or REMOVE
-            Target = enable ? window.Handle : 0
+            Target = enable ? window : 0
         };
         Registration[] devices = mouse ? [For(6), For(2)] : [For(6)];
         if (!RegisterRawInputDevices(devices, (uint)devices.Length, (uint)Marshal.SizeOf<Registration>()))
@@ -110,7 +107,7 @@ internal sealed partial class RawInput : IDisposable
         if (!Suspended && registered) DevicesChanged?.Invoke();
         Changed?.Invoke();
     }
-    private nint Handle(nint hwnd, int message, nint w, nint l, ref bool handled)
+    internal nint Handle(int message, nint w, nint l)
     {
         switch (message)
         {
@@ -224,7 +221,6 @@ internal sealed partial class RawInput : IDisposable
             try { Register(false, withMouse); }
             catch (Win32Exception) { /* The owner window is being destroyed. */ }
         }
-        if (sessionEvents) WTSUnRegisterSessionNotification(window.Handle);
-        window.RemoveHook(Handle);
+        if (sessionEvents) WTSUnRegisterSessionNotification(window);
     }
 }

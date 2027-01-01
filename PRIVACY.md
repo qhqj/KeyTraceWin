@@ -10,6 +10,10 @@
 
 **Windows 无法可靠识别所有敏感输入框。密码框也可能贡献按键频次，输入敏感内容前请暂停。** 小时总数和稀疏的按键分布仍可能透露使用习惯。数据库与导出文件未额外加密。
 
+## 后台和界面
+
+托盘进程负责日常计数。主窗口和托盘面板共用一个按需启动的界面进程。两个进程通过限当前用户访问的本机命名管道传递控制命令、设置、页面选择、运行状态和统计汇总。点击托盘时传递一次点击位置，用于定位面板。管道不传递逐次键鼠输入或光标轨迹。界面从本机 SQLite 读取已保存的小时汇总。最后一个窗口关闭后，界面进程退出。
+
 ## 处理范围
 
 * 事件在窗口消息中同步处理。键盘按物理位置转换为数字键码，鼠标累计点击、滚动量、相对位移长度和光标移动像素。没有系统键盘钩子、字符翻译、键入文本、剪贴板、窗口标题、鼠标坐标日志或移动轨迹。
@@ -29,6 +33,8 @@
 登录启动快捷方式位于当前用户的启动文件夹内，名为 `KeyTrace for Windows.lnk`，启动参数为 `--login`。已授权且启用统计时启动到托盘，暂停时会显示主窗口并保持暂停。可在「设置 → 通用 → 登录时打开键迹」单独关闭自启。移动程序后请重新设置该选项。完全移除时，先关闭登录启动并从托盘退出。确认无需数据后删除上述数据目录、应用文件夹及自行导出的备份和报告。
 
 ## English
+
+The resident tray process counts activity. A temporary interface process reads saved hourly totals locally. A current-user-only local named pipe carries commands, settings, view selections, status and aggregate statistics. A tray click sends one screen position to place the panel. Individual input events and cursor paths are never sent through the pipe. The interface process exits after its last window closes.
 
 **Agree and start** enables keyboard and mouse counting, automatic keyboard matching and optional launch at sign-in. The sign-in switch is preselected and can be turned off before consent. Opening the app or demo alone adds no startup item. **Quick start** for returning users resumes counting, enables mouse statistics and creates or updates the current user's `KeyTrace for Windows.lnk` Startup shortcut with the `--login` argument. Active sessions start in the tray. Paused sessions stay paused. Disable the shortcut separately in General settings.
 

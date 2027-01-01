@@ -1,4 +1,4 @@
-KeyTrace · 键迹  |  Windows x64  |  1.2.0
+KeyTrace · 键迹  |  Windows x64  |  1.2.1
 
 完整解压到固定文件夹，打开 KeyTrace.exe。无需管理员权限。
 从 1.0 或 1.1 升级时，先右键右下角旧版托盘图标退出，再打开新版。
@@ -10,7 +10,8 @@ KeyTrace · 键迹  |  Windows x64  |  1.2.0
 已授权的用户在概览或设置中点“一键开启”，即可配置键鼠统计和登录自启。
 登录时，正在统计的键迹直接收进托盘。已暂停的统计仍会保持暂停。
 敏感操作前请从系统托盘暂停，Windows 的密码框也可能计入频次。
-已授权时，关闭窗口会收起至托盘。右键托盘图标可退出程序。
+界面打开时会有两个 KeyTrace.exe。已授权时，关闭最后一个窗口后只保留托盘进程。
+右键右下角的托盘图标可暂停或退出程序。
 
 设备管理 → 自动匹配键盘布局。若不准确，可选择相近布局并按实物核对。
 鼠标页自动累计屏幕光标移动像素，无需校准。若想换算成米，可填写 DPI，
@@ -26,6 +27,7 @@ Cursor travel in pixels needs no DPI. Enter DPI only to estimate on-desk meters.
 Future releases support Settings → Software update → Check for updates.
 Updates contact GitHub only on request. Keep KeyTrace.exe in a writable folder.
 Pause before sensitive input. Password fields may contribute to counts.
+The separate interface process exits after the dashboard and tray panel close.
 Right-click the tray icon to pause or quit. See PRIVACY.md for local storage and deletion.
 
 Source  https://github.com/qhqj/KeyTraceWin

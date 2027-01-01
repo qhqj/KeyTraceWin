@@ -24,12 +24,20 @@ internal static class App
                 File.WriteAllText(Path.Combine(home, "recovered.marker"), ReleaseChannel.Current.ToString());
                 return 0;
             }
-            if (args is not ["--begin"]) return 4;
+            if (args is ["--begin"])
+            {
+                using var window = UpdateInstaller.Run(Environment.ProcessPath!, "--window", Environment.ProcessId.ToString());
+                if (!window.WaitForExit(25000) || window.ExitCode != 0) return 4;
+                // The helper must wait for this resident process as well as the initiating window.
+                Thread.Sleep(400);
+                return 0;
+            }
+            if (args is not ["--window", var host] || !int.TryParse(host, out int residentId)) return 4;
             var stage = UpdateInstaller.Create(home);
             string source = Path.Combine(home, "candidate", "KeyTrace.exe");
             File.Copy(source, Path.Combine(stage.Stage, "KeyTrace.exe"));
             stage.HandOff(new WindowsRelease(UpdateInstaller.InstalledVersion(source)!, 1, ""),
-                () => File.WriteAllText(Path.Combine(home, "saved.marker"), ReleaseChannel.Current.ToString()));
+                () => File.WriteAllText(Path.Combine(home, "saved.marker"), ReleaseChannel.Current.ToString()), residentId);
             return 0;
         }
         catch (Exception e)

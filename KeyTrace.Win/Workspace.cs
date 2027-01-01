@@ -2,39 +2,43 @@ using KeyTrace.Core;
 
 namespace KeyTrace.Win;
 
-internal sealed class Workspace : IDisposable
+internal sealed partial class Workspace : IDisposable
 {
     public static DateOnly Today => DateOnly.FromDateTime(DateTime.Now);
     public string Folder { get; }
     private string SettingsPath => Path.Combine(Folder, "preferences.json");
-    public Preferences P { get; }
+    public Preferences P => Counter.Options;
+    public ResidentLink? Remote { get; set; }
+    public long Epoch { get; private set; }
+    public long Revision => Remote?.Revision ?? Counter.Revision;
     public Store Database { get; }
     public Counter Counter { get; }
-    public List<Board> Boards { get; } = Board.Presets();
+    public List<Board> Boards { get; }
     public List<string> Warnings { get; } = [];
     public string Device { get; set; } = "all";
     public string? DetectedLayout { get; set; }
     public string DefaultLayout => P.AutoLayout && !Demo ? DetectedLayout ?? P.Board : P.Board;
     public Board Board => Boards.FirstOrDefault(b => b.Id == P.Bindings.GetValueOrDefault(Device, DefaultLayout))
         ?? Boards.Single(b => b.Id == "full");
-    private readonly Dictionary<(Interval, string), Summary> cache = [];
+    private readonly Dictionary<(Interval, string, bool), Summary> cache = [];
     private List<Row>? examples;
     public string[] Connected { get; set; } = [];
     public bool Demo => examples != null;
 
-    public Workspace(string folder)
+    public Workspace(string folder, bool resident = false, Preferences? initial = null)
     {
         Folder = folder;
         Directory.CreateDirectory(folder);
-        try { P = Data.Load(SettingsPath); }
+        try { Counter = new(initial ?? Data.Load(SettingsPath)); }
         catch (Exception e)
         {
             Warnings.Add(e.Message);
             File.Move(SettingsPath, SettingsPath + "." + DateTime.Now.Ticks + ".bak");
-            P = new();
+            Counter = new(new());
         }
-        Counter = new(P);
-        Database = new(Path.Combine(Folder, "statistics.sqlite"));
+        Database = new(Path.Combine(Folder, "statistics.sqlite"), openExisting: initial != null);
+        Boards = resident ? [] : Board.Presets();
+        if (resident) return;
         var layouts = Path.Combine(Folder, "Layouts");
         if (!Directory.Exists(layouts)) return;
         foreach (var file in Directory.EnumerateFiles(layouts, "*.json").Order())
@@ -48,8 +52,16 @@ internal sealed class Workspace : IDisposable
             catch (Exception e) { Warnings.Add($"{Path.GetFileName(file)} · {e.Message}"); }
         }
     }
-    public void Dispose() => Database.Dispose();
-    public void Save() => Data.Save(SettingsPath, P);
+    public void Dispose()
+    {
+        Remote?.Dispose();
+        Database.Dispose();
+    }
+    public void Save()
+    {
+        if (Remote != null) Remote.Send(Operation.Save, P);
+        else Data.Save(SettingsPath, P);
+    }
     public void Assign(Board board)
     {
         if (Device == "all")
@@ -73,16 +85,22 @@ internal sealed class Workspace : IDisposable
     }
     public void Flush()
     {
+        if (Remote != null) { Remote.Send(Operation.Flush); return; }
         if (Counter.Pending.Count == 0) return;
+        var trayCommit = PendingTrayCommit();
         Database.Flush(Counter);
+        Epoch++;
+        ApplyTrayCommit(trayCommit);
         cache.Clear();
     }
     public void Delete(Interval span)
     {
+        if (Remote != null) { Remote.Send(Operation.Delete, range: span); return; }
         Flush();
         Database.Delete(span);
-        foreach (var slot in Counter.Session.Keys.Where(s => span.Covers(s.Day)).ToArray())
-            Counter.Session.Remove(slot);
+        Epoch++;
+        Counter.Session.Erase(span);
+        InvalidateTray();
         Counter.Gate(Counter.Running);
         cache.Clear();
     }
@@ -95,14 +113,21 @@ internal sealed class Workspace : IDisposable
         if (Counter.Running || Demo) throw new InvalidOperationException();
         Flush();
         Database.Restore(rows);
+        Remote?.Send(Operation.Restored);
         Device = "all";
+        ResetHistory();
+    }
+    internal void ResetHistory()
+    {
+        Epoch++;
+        InvalidateTray();
         Counter.Session.Clear();
         cache.Clear();
     }
 
     public string[] Devices() => Demo ? ["all"] : ["all", .. Database.Devices()
         .Concat(P.GroupDevices ? Connected : [])
-        .Concat(Counter.Session.Keys.Select(k => k.Device)).Where(d => d != "all").Distinct().Order()];
+        .Concat(Counter.Pending.Keys.Select(k => k.Device)).Where(d => d != "all").Distinct().Order()];
     public string DeviceName(string id) => id == "all" ? P.T("全部设备", "All devices") :
         (id.StartsWith("d-00000001") ? P.T("键盘", "Keyboard") :
             id.StartsWith("d-00000002") ? P.T("鼠标", "Mouse") : P.T("设备", "Device")) + $"  {id[^8..^4]}:{id[^4..]}";
@@ -110,21 +135,25 @@ internal sealed class Workspace : IDisposable
     public Summary Stats(Interval span, bool session = false, string? device = null)
     {
         device ??= Device;
-        if (!session || Demo)
+        bool live = session && !Demo;
+        Summary? result;
+        while (!cache.TryGetValue((span, device, live), out result))
         {
-            if (!cache.TryGetValue((span, device), out var result))
-            {
-                if (cache.Count >= 8) cache.Clear();
-                cache[(span, device)] = result = new();
+            if (cache.Count >= 8) cache.Clear();
+            result = live ? Counter.Session.Read(Database, span, device) : new Summary();
+            if (!live)
                 foreach (var row in Rows(span, device)) result.Include(row.Slot, row.Totals);
+            // A resident commit during the SQLite read would count the same pending hour twice.
+            if (!Demo && Remote != null && Remote.Send(Operation.Stamp).Epoch != Remote.Epoch)
+            {
+                Remote.Send(Operation.Refresh);
+                continue;
             }
-            if (Demo || Counter.Pending.Count == 0) return result;
-            return result.WithPending(Counter.Pending.Where(p => p.Key.Device == device && span.Covers(p.Key.Day)));
+            cache[(span, device, live)] = result;
+            break;
         }
-        var live = new Summary();
-        foreach (var (slot, m) in Counter.Session)
-            if (slot.Device == device && span.Covers(slot.Day)) live.Include(slot, m);
-        return live;
+        if (Demo || Counter.Pending.Count == 0) return result;
+        return result.WithPending(Counter.Pending.Where(p => p.Key.Device == device && span.Covers(p.Key.Day)));
     }
     public IEnumerable<Row> Rows(Interval span, string? device = null) => examples == null
         ? Database.Read(span, device)
@@ -135,6 +164,7 @@ internal sealed class Workspace : IDisposable
         Device = "all";
         cache.Clear();
         examples = enabled ? ExampleData.Create(Today) : null;
+        InvalidateTray();
     }
 }
 

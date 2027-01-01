@@ -8,7 +8,7 @@
 
 ## 一键开始
 
-1. [下载 Windows x64 压缩包](https://github.com/qhqj/KeyTraceWin/releases/download/v1.2.0/KeyTrace-1.2.0-win-x64.zip)，完整解压到固定文件夹，打开 **KeyTrace.exe**。随包包含 .NET，无需管理员权限。程序尚未签名，请保留 Windows 的安全保护。
+1. [下载 Windows x64 压缩包](https://github.com/qhqj/KeyTraceWin/releases/download/v1.2.1/KeyTrace-1.2.1-win-x64.zip)，完整解压到固定文件夹，打开 **KeyTrace.exe**。随包包含 .NET，无需管理员权限。程序尚未签名，请保留 Windows 的安全保护。
 2. **首次打开默认不统计。** 阅读概览页提示，点击「同意并一键启用」，即可开始键鼠统计、自动匹配键盘，并在下次登录 Windows 时启动到托盘。自启选项已预选，可以先关掉。想先看看效果可点「查看示例」，示例数据不会进入个人历史。
 3. **从 v1.0 或 v1.1 升级**时，先右键旧版托盘图标选择「退出」，再打开新程序。新版沿用原有统计、布局、设置和暂停状态。如果自启仍指向旧版，按提示确认后即可迁移已有快捷方式。无需卸载或再点「一键开启」。
 4. 关闭已授权的窗口会收起到托盘。左键打开今日概况，面板会按点击位置、当前屏幕缩放和任务栏边缘定位。右键可暂停、恢复或退出。暂停后重新登录仍会保持暂停。可在「设置 → 通用 → 登录时打开键迹」关闭自启。移动程序后请重新设置自启路径。
@@ -17,11 +17,17 @@
 
 [首次启动界面](docs/images/quick-start.png) · [升级入口](docs/images/upgrade.png) · [托盘面板](docs/images/tray.png)
 
-在下载目录运行下面的 PowerShell 命令，可将结果与[发布页](https://github.com/qhqj/KeyTraceWin/releases/tag/v1.2.0)的 `SHA256SUMS` 对比。
+在下载目录运行下面的 PowerShell 命令，可将结果与[发布页](https://github.com/qhqj/KeyTraceWin/releases/tag/v1.2.1)的 `SHA256SUMS` 对比。
 
 ```powershell
-Get-FileHash .\KeyTrace-1.2.0-win-x64.zip -Algorithm SHA256
+Get-FileHash .\KeyTrace-1.2.1-win-x64.zip -Algorithm SHA256
 ```
+
+## 后台内存
+
+从 v1.2.1 开始，托盘常驻进程负责计数和保存。打开主窗口或左键托盘面板时，任务管理器会暂时显示第二个 KeyTrace.exe。最后一个窗口关闭约 350 毫秒后，界面进程开始退出。重新打开时会恢复本次运行中选择的页面和日期范围。无需再启动一个统计程序。
+
+本次会话新建的小时记录保存后只在内存中保留标识。若某小时已有历史，程序保留本次会话的增量，避免混入之前的统计。内存测试和适用范围见[测试记录](docs/TESTING.md)。
 
 ## 以后如何更新
 
@@ -81,6 +87,7 @@ Windows 版可读取 macOS v1 统计格式。Windows 原始位移存放在 `rawD
 dotnet build KeyTraceWin.slnx -c Release
 dotnet run --project KeyTrace.Win -c Release
 dotnet run --project KeyTrace.Tests -c Release
+pwsh -File scripts/test-memory.ps1
 pwsh -File scripts/package.ps1
 ```
 

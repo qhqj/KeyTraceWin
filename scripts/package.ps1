@@ -14,7 +14,8 @@ try {
 
     $options = @('publish', 'KeyTrace.Win', '-c', 'Release', '-r', 'win-x64', '--self-contained', 'true',
         '-p:PublishSingleFile=true', '-p:IncludeNativeLibrariesForSelfExtract=true',
-        '-p:EnableCompressionInSingleFile=true', '-p:DebugType=None', '-p:DebugSymbols=false', '-o', $stage)
+        # Keep runtime assemblies file-backed. The outer ZIP handles download compression.
+        '-p:EnableCompressionInSingleFile=false', '-p:DebugType=None', '-p:DebugSymbols=false', '-o', $stage)
     dotnet @options
     if ($LASTEXITCODE) { throw 'Publish failed' }
     $output = @(Get-ChildItem -LiteralPath $stage -File -Recurse)

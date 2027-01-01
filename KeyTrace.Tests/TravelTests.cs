@@ -33,7 +33,7 @@ internal static partial class Program
         count.Motion(device, 6, 1, 0, 0, 0, 3);
         p.Mouse = true;
         Check(count.Pending[all].RawDistance == 90 && count.Pending[all].ScreenPixels == 15 &&
-              count.Session[device].ScreenPixels == 15, "raw and pixels independent, no duplicates");
+              count.Pending[device].ScreenPixels == 15, "raw and pixels independent, no duplicates");
         string file = Path.Combine(folder, "old.sqlite");
         using (var old = new SqliteConnection($"Data Source={file};Pooling=False"))
         {
